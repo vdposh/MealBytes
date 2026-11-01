@@ -35,9 +35,11 @@ final class SearchViewModel: ObservableObject {
     @Published var foodMetadataDict: [Int: FoodMetadata] = [:]
     @Published var selectedItems = Set<Food.ID>()
     @Published var appError: AppError?
+    @Published var addError: AppError?
     @Published var selectedFood: Food?
     @Published var selectedMealType: MealType = .breakfast
     @Published var selectedSegment: ListSegment = .bookmarks
+    @Published var addErrorMessage: String = ""
     @Published var debouncedQuery: String = ""
     @Published var query: String = "" {
         didSet {
@@ -53,6 +55,7 @@ final class SearchViewModel: ObservableObject {
     @Published var showRemoveHistoryDialog = false
     @Published var isEditingActive = false
     @Published var isMoving = false
+    @Published var showAddErrorAlert = false
     @Published var isFoodAddedAlertVisible: Bool = false
     @Published var isAlertInProgress: Bool = false
     
@@ -945,47 +948,26 @@ final class SearchViewModel: ObservableObject {
     func addMealItemsBatch(
         for foods: [Food],
         to mealType: MealType,
-        on date: Date,
-        showFeedback: Bool = true
-    ) async {
-        guard !foods.isEmpty else { return }
-        
-        if showFeedback {
-            await MainActor.run {
-                isAddingLoading = true
-            }
-        }
+        on date: Date
+    ) async -> Bool {
+        guard !foods.isEmpty else { return false }
         
         var itemsToSave: [MealItem] = []
         var metadataToSave: [FoodMetadata] = []
         
         for food in foods {
-            if let metadata = foodMetadataDict[food.searchFoodId] {
-                itemsToSave.append(
-                    makeMealItem(
-                        from: food,
-                        metadata: metadata,
-                        mealType: mealType,
-                        date: date
-                    )
-                )
-            } else {
-                do {
-                    let detail = try await fatSecretManager
-                        .fetchFoodDetails(foodId: food.searchFoodId)
-
-                    guard let serving = detail.servings.serving.first else {
-                        continue
-                    }
-                    
-                    let defaultAmount: Double = serving.isMetricMeasurement
-                    ? 100
-                    : 1
+            do {
+                let fetchFoodDetails = try await fatSecretManager
+                    .fetchFoodDetails(foodId: food.searchFoodId)
+                
+                if let serving = fetchFoodDetails.servings.serving.first {
+                    let defaultAmount: Double = serving
+                        .isMetricMeasurement ? 100 : 1
                     let nutrients = storageNutrients(
                         for: serving,
                         amount: defaultAmount
                     )
-
+                    
                     itemsToSave.append(
                         MealItem(
                             foodId: food.searchFoodId,
@@ -1000,7 +982,7 @@ final class SearchViewModel: ObservableObject {
                             mealType: mealType
                         )
                     )
-
+                    
                     metadataToSave.append(
                         makeFoodMetadata(
                             from: food,
@@ -1010,20 +992,26 @@ final class SearchViewModel: ObservableObject {
                             mealType: mealType
                         )
                     )
-                } catch {
-                    Logger.search
-                        .error(
-                            "addMealItemsBatch fetch failed: \(error.localizedDescription)"
-                        )
                 }
+            } catch {
+                await MainActor.run {
+                    isAddingLoading = false
+                    
+                    switch error {
+                    case let appError as AppError:
+                        addError = appError
+                        addErrorMessage = appError.errorDescription
+                    default:
+                        addError = .networkRefresh
+                        addErrorMessage = AppError
+                            .networkRefresh.errorDescription
+                    }
+                    
+                    showAddErrorAlert = true
+                }
+                
+                return false
             }
-        }
-        
-        guard !itemsToSave.isEmpty else {
-            if showFeedback {
-                await MainActor.run { isAddingLoading = false }
-            }
-            return
         }
         
         let finalItems = itemsToSave
@@ -1057,19 +1045,12 @@ final class SearchViewModel: ObservableObject {
             
             await addHistoryBatch(foods, for: mealType)
         } catch {
-            Logger.search
-                .error(
-                    "addMealItemsBatch save failed: \(error.localizedDescription)"
-                )
+            Logger.search.error(
+                "addMealItemsBatch fetch failed: \(error.localizedDescription)"
+            )
         }
         
-        if showFeedback {
-            await MainActor.run {
-                isAddingLoading = false
-            }
-            
-            triggerFoodAlert()
-        }
+        return true
     }
 
     // MARK: - Batch Helpers
@@ -1234,7 +1215,7 @@ final class SearchViewModel: ObservableObject {
         }
         
         if isAddingLoading {
-               return .adding
+            return .adding
         }
         
         if let error = appError {
@@ -1371,6 +1352,14 @@ final class SearchViewModel: ObservableObject {
     
     var deleteHistoryDialogTitle: String {
         "Delete \(selectedHistoryCount) recent \(selectedHistoryCount == 1 ? "log" : "logs")"
+    }
+    
+    var addErrorTitle: String {
+        switch addError {
+        case .network, .networkRefresh: return "Network Error"
+        case .decoding: return "Data Processing Issue"
+        default: return "Error"
+        }
     }
 }
 

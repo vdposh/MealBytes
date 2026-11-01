@@ -17,7 +17,7 @@ struct SearchView: View {
     }
     
     var body: some View {
-        searchViewCore
+        searchViewContent
             .environment(\.editMode, $editModeState)
             .navigationTitle(searchViewModel.selectedMealType.rawValue)
             .navigationSubtitle(searchViewModel.navigationSubtitleText)
@@ -35,10 +35,17 @@ struct SearchView: View {
                     searchViewModel.isEditingActive = editModeState.isEditing
                 }
             }
+            .alert(
+                searchViewModel.addErrorTitle,
+                isPresented: $searchViewModel.showAddErrorAlert
+            ) {
+            } message: {
+                Text(searchViewModel.addErrorMessage)
+            }
     }
     
     @ViewBuilder
-    private var searchViewCore: some View {
+    private var searchViewContent: some View {
         let content = SearchViewContent(
             editModeState: $editModeState,
             searchViewModel: searchViewModel,
@@ -48,7 +55,8 @@ struct SearchView: View {
         if searchViewModel.isAddingLoading {
             content
         } else {
-            content.searchable(text: $searchViewModel.query)
+            content
+                .searchable(text: $searchViewModel.query)
         }
     }
     
@@ -125,31 +133,19 @@ struct SearchView: View {
         ToolbarItem {
             Button(role: .confirm) {
                 let foodsToAdd = searchViewModel.selectedFoodsToAdd
-                let allHaveMetadata = foodsToAdd.allSatisfy {
-                    searchViewModel.foodMetadataDict[$0.searchFoodId] != nil
-                }
                 
-                if allHaveMetadata {
-                    dismiss()
+                searchViewModel.isAddingLoading = true
+                
+                exitEditMode()
+                
+                Task {
+                    let success = await searchViewModel.addMealItemsBatch(
+                        for: foodsToAdd,
+                        to: searchViewModel.selectedMealType,
+                        on: searchViewModel.mainViewModel.date
+                    )
                     
-                    Task {
-                        await searchViewModel.addMealItemsBatch(
-                            for: foodsToAdd,
-                            to: searchViewModel.selectedMealType,
-                            on: searchViewModel.mainViewModel.date,
-                            showFeedback: false
-                        )
-                    }
-                } else {
-                    exitEditMode()
-                    
-                    Task {
-                        await searchViewModel.addMealItemsBatch(
-                            for: foodsToAdd,
-                            to: searchViewModel.selectedMealType,
-                            on: searchViewModel.mainViewModel.date
-                        )
-                        
+                    if success {
                         dismiss()
                     }
                 }

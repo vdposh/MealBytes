@@ -77,7 +77,8 @@ struct SearchViewContent: View {
         }
         .disabled(
             searchViewModel.showRemoveBookmarksDialog ||
-            searchViewModel.showRemoveHistoryDialog
+            searchViewModel.showRemoveHistoryDialog ||
+            searchViewModel.showAddErrorAlert
         )
         .onChange(of: searchViewModel.selectedItems) {
             withAnimation {
