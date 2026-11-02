@@ -957,42 +957,61 @@ final class SearchViewModel: ObservableObject {
         
         for food in foods {
             do {
-                let fetchFoodDetails = try await fatSecretManager
+                let detail = try await fatSecretManager
                     .fetchFoodDetails(foodId: food.searchFoodId)
                 
-                if let serving = fetchFoodDetails.servings.serving.first {
-                    let defaultAmount: Double = serving
-                        .isMetricMeasurement ? 100 : 1
-                    let nutrients = storageNutrients(
-                        for: serving,
-                        amount: defaultAmount
-                    )
-                    
-                    itemsToSave.append(
-                        MealItem(
-                            foodId: food.searchFoodId,
-                            foodName: food.searchFoodName,
-                            portionUnit: serving.portionUnit,
-                            nutrients: nutrients,
-                            measurementDescription: serving
-                                .measurementDescription,
-                            metricServingUnit: serving.metricServingUnit,
-                            amount: defaultAmount,
-                            date: date,
-                            mealType: mealType
-                        )
-                    )
-                    
-                    metadataToSave.append(
-                        makeFoodMetadata(
-                            from: food,
-                            serving: serving,
-                            amount: defaultAmount,
-                            nutrients: nutrients,
-                            mealType: mealType
-                        )
-                    )
+                guard let defaultServing = detail.servings.serving.first else {
+                    continue
                 }
+                
+                let metadata = foodMetadataDict[food.searchFoodId]
+                
+                let amount: Double
+                let serving: Serving
+                
+                if let metadata,
+                   let savedAmount = Double(metadata.amount),
+                   let matched = detail.servings.serving.first(
+                    where: {
+                        $0.measurementDescription == metadata
+                            .servingDescription
+                    }
+                   ) {
+                    amount = savedAmount
+                    serving = matched
+                } else {
+                    amount = defaultServing.isMetricMeasurement ? 100 : 1
+                    serving = defaultServing
+                }
+                
+                let nutrients = storageNutrients(
+                    for: serving,
+                    amount: amount
+                )
+                
+                itemsToSave.append(
+                    MealItem(
+                        foodId: food.searchFoodId,
+                        foodName: food.searchFoodName,
+                        portionUnit: serving.portionUnit,
+                        nutrients: nutrients,
+                        measurementDescription: serving.measurementDescription,
+                        metricServingUnit: serving.metricServingUnit,
+                        amount: amount,
+                        date: date,
+                        mealType: mealType
+                    )
+                )
+                
+                metadataToSave.append(
+                    makeFoodMetadata(
+                        from: food,
+                        serving: serving,
+                        amount: amount,
+                        nutrients: nutrients,
+                        mealType: mealType
+                    )
+                )
             } catch {
                 await MainActor.run {
                     isAddingLoading = false
@@ -1046,13 +1065,29 @@ final class SearchViewModel: ObservableObject {
             await addHistoryBatch(foods, for: mealType)
         } catch {
             Logger.search.error(
-                "addMealItemsBatch fetch failed: \(error.localizedDescription)"
+                "addMealItemsBatch save failed: \(error.localizedDescription)"
             )
+            
+            await MainActor.run {
+                isAddingLoading = false
+                
+                switch error {
+                case let appError as AppError:
+                    addError = appError
+                    addErrorMessage = appError.errorDescription
+                default:
+                    addError = .networkRefresh
+                    addErrorMessage = AppError.networkRefresh.errorDescription
+                }
+                
+                showAddErrorAlert = true
+            }
+            
+            return false
         }
         
         return true
     }
-
     // MARK: - Batch Helpers
     private func makeMealItem(
         from food: Food,

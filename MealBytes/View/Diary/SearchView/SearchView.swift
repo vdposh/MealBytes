@@ -75,8 +75,10 @@ struct SearchView: View {
             
             DefaultToolbarItem(kind: .search, placement: .bottomBar)
             
-            ToolbarTitleMenu {
-                mealTypePicker
+            if !searchViewModel.isAddingLoading {
+                ToolbarTitleMenu {
+                    mealTypePicker
+                }
             }
         }
     }
