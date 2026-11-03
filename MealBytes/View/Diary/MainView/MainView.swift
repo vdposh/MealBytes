@@ -20,6 +20,8 @@ struct MainView: View {
             .toolbar {
                 mainViewToolbar
             }
+            .toolbarRole(.browser)
+            .scrollEdgeEffectStyle(.soft, for: .top)
             .alert(
                 isPresented: $mainViewModel.showClearDayAlert,
                 content: {

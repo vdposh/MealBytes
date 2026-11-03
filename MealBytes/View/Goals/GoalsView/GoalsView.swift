@@ -60,7 +60,6 @@ struct GoalsView: View {
                 EmptyView()
             }
         }
-        .ignoresSafeArea(edges: ignoreBottomSafeArea ? .bottom : [])
     }
     
     private var intakeSourceSection: some View {

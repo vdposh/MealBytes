@@ -39,7 +39,7 @@ struct DirectionToolbarView: View {
             }
             .glassEffect(.regular.interactive(), in: .capsule)
             .padding(.horizontal, UIScreen.horizontalPadding(focused: focused))
-            .padding(.bottom, focused ? 10 : 26)
+            .padding(.bottom, focused ? 10 : -6)
             .animation(.default, value: focused)
             
             ToolbarButtonView(

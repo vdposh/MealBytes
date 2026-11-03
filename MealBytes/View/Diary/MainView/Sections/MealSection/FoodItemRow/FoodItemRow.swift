@@ -31,31 +31,13 @@ struct FoodItemRow: View {
             )
         }
         .contextMenu {
-            foodItemContextMenu
-        }
-    }
-    
-    @ViewBuilder
-    private var foodItemContextMenu: some View {
-        Button("Date", systemImage: "calendar", action: onDate)
-        
-        Menu {
-            Picker("Meal type", selection: Binding(
-                get: { mealItem.mealType },
-                set: { onMove($0) }
-            )) {
-                ForEach(MealType.allCases, id: \.self) { mealType in
-                    Text(mealType.rawValue).tag(mealType)
-                }
-            }
-        } label: {
-            Label("Meal type", systemImage: "fork.knife")
-        }
-        
-        Divider()
-        
-        Button(role: .destructive, action: onDelete) {
-            Label("Delete", systemImage: "trash")
+            FoodItemActions(
+                mealItem: mealItem,
+                onDate: onDate,
+                onMove: onMove,
+                onDelete: onDelete,
+                isContextMenu: true
+            )
         }
     }
 }

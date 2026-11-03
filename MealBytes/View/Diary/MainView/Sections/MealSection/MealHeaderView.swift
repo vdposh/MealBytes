@@ -145,14 +145,19 @@ struct MealHeaderView: View {
                 )
             }
         )
-        .swipeActions {
-            Button(role: .destructive) {
-                mainViewModel.deleteMealItemMainView(
-                    with: item.id,
-                    for: mealType,
-                    on: nil
-                )
-            }
+        .swipeActions(allowsFullSwipe: false) {
+            FoodItemActions(
+                mealItem: item,
+                onDate: { mainViewModel.prepareDateMove(for: item) },
+                onMove: { mainViewModel.moveMealItem(item, to: $0) },
+                onDelete: {
+                    mainViewModel.deleteMealItemMainView(
+                        with: item.id,
+                        for: mealType,
+                        on: nil
+                    )
+                }
+            )
         }
     }
     

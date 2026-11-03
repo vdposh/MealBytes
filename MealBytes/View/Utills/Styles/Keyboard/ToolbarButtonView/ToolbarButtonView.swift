@@ -43,7 +43,7 @@ struct ToolbarButtonView: View {
                     .horizontal,
                     UIScreen.horizontalPadding(focused: focused)
                 )
-                .padding(.bottom, focused ? 10 : 26)
+                .padding(.bottom, focused ? 10 : -6)
                 .animation(.default, value: focused)
         }
     }

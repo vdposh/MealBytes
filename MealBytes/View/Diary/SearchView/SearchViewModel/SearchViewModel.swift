@@ -794,7 +794,6 @@ final class SearchViewModel: ObservableObject {
                 historyFoods = historyCopy
                     .filter { !bookmarkedFoods.contains($0.searchFoodId) }
             }
-            displaySearchViewData(for: mealType)
         }
         
         Task {
@@ -848,6 +847,7 @@ final class SearchViewModel: ObservableObject {
                     !bookmarkedFoods.contains($0.searchFoodId)
                 }
             }
+            
             displaySearchViewData(for: mealType)
         }
         

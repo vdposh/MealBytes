@@ -160,27 +160,9 @@ final class FoodViewModel: ObservableObject {
             await searchViewModel.addToHistory(food, for: mealType)
             
             if let selectedServing {
-                let adjusted = getAdjustedNutrientsForStorage()
-                
-                let metadata = FoodMetadata(
-                    foodId: food.searchFoodId,
-                    foodName: food.searchFoodName,
-                    mealType: mealType,
-                    amount: String(amount.doubleValue ?? 0),
-                    servingDescription: selectedServing.measurementDescription,
-                    calories: adjusted.calories,
-                    fat: adjusted.fat,
-                    carbs: adjusted.carbs,
-                    protein: adjusted.protein,
-                    formattedText: formattedMealText(
-                        for: selectedServing,
-                        amount: amount
-                    ),
-                    measurementDescription: selectedServing
-                        .measurementDescription,
-                    metricServingAmount: selectedServing.metricServingAmount,
-                    metricServingUnit: selectedServing.metricServingUnit,
-                    nutrients: storageNutrients
+                let metadata = makeFoodMetadata(
+                    from: selectedServing,
+                    amount: amount
                 )
                 
                 try await firestore
@@ -295,26 +277,9 @@ final class FoodViewModel: ObservableObject {
         guard isBookmarkFilled,
               let selectedServing else { return }
         
-        let adjusted = getAdjustedNutrientsForStorage()
-        
-        let metadata = FoodMetadata(
-            foodId: food.searchFoodId,
-            foodName: food.searchFoodName,
-            mealType: mealType,
-            amount: String(amount.doubleValue ?? 0),
-            servingDescription: selectedServing.measurementDescription,
-            calories: adjusted.calories,
-            fat: adjusted.fat,
-            carbs: adjusted.carbs,
-            protein: adjusted.protein,
-            formattedText: formattedMealText(
-                for: selectedServing,
-                amount: amount
-            ),
-            measurementDescription: selectedServing.measurementDescription,
-            metricServingAmount: selectedServing.metricServingAmount,
-            metricServingUnit: selectedServing.metricServingUnit,
-            nutrients: storageNutrients
+        let metadata = makeFoodMetadata(
+            from: selectedServing,
+            amount: amount
         )
         
         await MainActor.run {
@@ -337,6 +302,31 @@ final class FoodViewModel: ObservableObject {
     
     func updateBookmarkState() {
         isBookmarkFilled = searchViewModel.isBookmarked(food, for: mealType)
+    }
+    
+    // MARK: - Metadata
+    private func makeFoodMetadata(
+        from serving: Serving,
+        amount: String
+    ) -> FoodMetadata {
+        let adjusted = getAdjustedNutrientsForStorage()
+        
+        return FoodMetadata(
+            foodId: food.searchFoodId,
+            foodName: food.searchFoodName,
+            mealType: mealType,
+            amount: String(amount.doubleValue ?? 0),
+            servingDescription: serving.measurementDescription,
+            calories: adjusted.calories,
+            fat: adjusted.fat,
+            carbs: adjusted.carbs,
+            protein: adjusted.protein,
+            formattedText: formattedMealText(for: serving, amount: amount),
+            measurementDescription: serving.measurementDescription,
+            metricServingAmount: serving.metricServingAmount,
+            metricServingUnit: serving.metricServingUnit,
+            nutrients: storageNutrients
+        )
     }
     
     // MARK: - Change MealType
@@ -374,9 +364,9 @@ final class FoodViewModel: ObservableObject {
         var description = serving.measurementDescription
         
         if serving.isMetricMeasurement {
-            if description == "g" {
+            if description == UnitNutrients.g.rawValue {
                 return UnitNutrients.g.unitDescription(for: 0, full: true)
-            } else if description == "ml" {
+            } else if description == UnitNutrients.ml.rawValue {
                 return UnitNutrients.ml.unitDescription(for: 0)
             }
             return description

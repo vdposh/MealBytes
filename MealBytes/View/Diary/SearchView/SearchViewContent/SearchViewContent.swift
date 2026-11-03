@@ -15,7 +15,20 @@ struct SearchViewContent: View {
     
     var body: some View {
         contentBody
-        .transition(.identity)
+            .transition(.identity)
+            .navigationDestination(
+                item: $searchViewModel.selectedFood
+            ) { food in
+                FoodView(
+                    mealType: mealType,
+                    food: food,
+                    searchViewModel: searchViewModel,
+                    mainViewModel: searchViewModel.mainViewModel,
+                    amount: "",
+                    measurementDescription: "",
+                    isEditingMealItem: false
+                )
+            }
     }
     
     // MARK: - Content Body
@@ -86,19 +99,6 @@ struct SearchViewContent: View {
                     .selectedItems = searchViewModel.selectedItems
             }
         }
-        .navigationDestination(
-            item: $searchViewModel.selectedFood
-        ) { food in
-            FoodView(
-                mealType: mealType,
-                food: food,
-                searchViewModel: searchViewModel,
-                mainViewModel: searchViewModel.mainViewModel,
-                amount: "",
-                measurementDescription: "",
-                isEditingMealItem: false
-            )
-        }
     }
     
     // MARK: - Bookmarks Section
@@ -156,13 +156,15 @@ struct SearchViewContent: View {
                     ForEach(items, id: \.searchFoodId) { food in
                         foodRow(for: food)
                     }
-                    
-                    if searchViewModel.showPagination {
-                        pageButton(direction: .next)
-                        pageButton(direction: .previous)
-                    }
                 } header: {
                     Text("Results")
+                }
+            }
+            
+            if searchViewModel.showPagination {
+                Section {
+                    pageButton(direction: .next)
+                    pageButton(direction: .previous)
                 }
             }
         }
@@ -181,16 +183,30 @@ struct SearchViewContent: View {
                 showChevron: !editModeState.isEditing
             )
         }
-        .swipeActions {
-            historyDeleteSwipeAction(for: food)
-            bookmarkSwipeAction(for: food)
-            moveToMealTypeSwipeAction(for: food)
+        .swipeActions(allowsFullSwipe: false) {
+            historyDeleteAction(for: food)
+            bookmarkAction(for: food)
+            moveToMealTypeAction(for: food)
+        }
+        .contextMenu {
+            if searchViewModel.selectedSegment == .bookmarks {
+                moveToMealTypeAction(for: food, isContextMenu: true)
+                Divider()
+                bookmarkAction(for: food, isContextMenu: true)
+            } else {
+                bookmarkAction(for: food, isContextMenu: true)
+                Divider()
+                historyDeleteAction(for: food, isContextMenu: true)
+            }
         }
     }
-
-    // MARK: - Swipe Actions
+    
+    // MARK: - Swipe Actions and Context Menu
     @ViewBuilder
-    private func historyDeleteSwipeAction(for food: Food) -> some View {
+    private func historyDeleteAction(
+        for food: Food,
+        isContextMenu: Bool = false
+    ) -> some View {
         if searchViewModel.selectedSegment == .recent &&
             searchViewModel.debouncedQuery.isEmpty {
             Button(role: .destructive) {
@@ -199,13 +215,21 @@ struct SearchViewContent: View {
                         .deleteHistoryItem(for: [food.searchFoodId])
                 }
             }
+            .labelStyle(.titleAndIcon)
         }
     }
-
-    private func bookmarkSwipeAction(for food: Food) -> some View {
+    
+    private func bookmarkAction(
+        for food: Food,
+        isContextMenu: Bool = false
+    ) -> some View {
         let isBookmarked = searchViewModel.isBookmarkedSearchView(food)
-            
-        return Button(role: .destructive) {
+        
+        return Button(
+            role: isContextMenu ? (
+                isBookmarked ? .destructive : nil
+            ) : .destructive
+        ) {
             Task {
                 await searchViewModel
                     .toggleBookmarkSearchView(for: food)
@@ -216,11 +240,14 @@ struct SearchViewContent: View {
                 systemImage: isBookmarked ? "bookmark.slash" : "bookmark"
             )
         }
-        .tint(isBookmarked ? nil : .yellow)
+        .tint(isContextMenu ? nil : (isBookmarked ? nil : .yellow))
     }
-
+    
     @ViewBuilder
-    private func moveToMealTypeSwipeAction(for food: Food) -> some View {
+    private func moveToMealTypeAction(
+        for food: Food,
+        isContextMenu: Bool = false
+    ) -> some View {
         if searchViewModel.selectedSegment == .bookmarks &&
             searchViewModel.debouncedQuery.isEmpty {
             Menu {
@@ -242,11 +269,11 @@ struct SearchViewContent: View {
                         Text(meal.rawValue).tag(meal)
                     }
                 }
-                .labelsVisibility(.visible)
+                .labelsVisibility(isContextMenu ? .hidden : .visible)
             } label: {
                 Label("Meal Type", systemImage: "fork.knife")
             }
-            .tint(.orange)
+            .tint(isContextMenu ? nil : .orange)
         }
     }
     

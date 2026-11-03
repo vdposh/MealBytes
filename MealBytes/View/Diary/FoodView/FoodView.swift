@@ -57,7 +57,6 @@ struct FoodView: View {
             .safeAreaInset(edge: .bottom) {
                 foodViewSafeArea
             }
-            .ignoresSafeArea(edges: amountFocused == true ? [] : .bottom)
             .onChange(of: amountFocused) {
                 let isFocused = amountFocused == true
                 foodViewModel.handleAmountFocusChange(
@@ -259,7 +258,7 @@ struct FoodView: View {
         }
     }
     
-    // MARK: - Safearea
+    // MARK: - SafeArea
     private var foodViewSafeArea: some View {
         HStack {
             if !foodViewModel.isLoading && foodViewModel.shouldShowToolbar {
@@ -296,7 +295,7 @@ struct FoodView: View {
                     amountFocused = nil
                     foodViewModel.normalizeAmount()
                 },
-                alignment: .center,
+                alignment: .trailing,
                 focused: amountFocused == true
             )
             .opacity(amountFocused == true ? 1 : 0)
