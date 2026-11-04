@@ -46,6 +46,8 @@ struct AppearanceView: View {
         }
         .navigationTitle("Appearance")
         .navigationBarTitleDisplayMode(.inline)
+        .scrollEdgeEffectStyle(.soft, for: .top)
+        .scrollEdgeEffectHidden(for: .bottom)
     }
     
     private func shouldShowCheckmark(for theme: ThemeMode) -> Bool {

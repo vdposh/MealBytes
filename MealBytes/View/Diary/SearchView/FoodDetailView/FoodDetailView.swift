@@ -18,7 +18,7 @@ struct FoodDetailView: View {
             if let metadata = foodMetadata {
                 FoodItemView(
                     foodName: food.searchFoodName,
-                    formattedText: MealItemTextFormatter.format(
+                    formattedText: FormatterMealText.format(
                         amountValue: Double(metadata.amount) ?? 0,
                         measurement: metadata.measurementDescription,
                         servingSize: metadata.metricServingAmount,

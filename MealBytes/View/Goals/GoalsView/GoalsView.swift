@@ -60,6 +60,8 @@ struct GoalsView: View {
                 EmptyView()
             }
         }
+        .scrollEdgeEffectStyle(.soft, for: .top)
+        .scrollEdgeEffectHidden(for: .bottom)
     }
     
     private var intakeSourceSection: some View {

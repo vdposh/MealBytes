@@ -1,5 +1,5 @@
 //
-//  MealItemTextFormatter.swift
+//  FormatterMealText.swift
 //  MealBytes
 //
 //  Created by Vlad Posherstnik on 11/10/2026.
@@ -7,7 +7,7 @@
 
 import SwiftUI
 
-enum MealItemTextFormatter {
+enum FormatterMealText {
     static func format(
         amountValue: Double,
         measurement: String,
@@ -51,6 +51,10 @@ enum MealItemTextFormatter {
             return "\(formattedAmount) \(resolvedUnit)"
         }
         
+        if measurement == resolvedUnit {
+            return "\(formattedAmount) \(displayMeasurement)"
+        }
+
         let totalSize = servingSize * amountValue
         return "\(formattedAmount) \(displayMeasurement) (\(totalSize.asDecimal()) \(resolvedUnit))"
     }

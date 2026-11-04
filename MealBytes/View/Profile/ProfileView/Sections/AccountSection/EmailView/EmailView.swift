@@ -24,6 +24,8 @@ struct EmailView: View {
             .toolbar {
                 emailViewToolbar
             }
+            .scrollEdgeEffectStyle(.soft, for: .top)
+            .scrollEdgeEffectHidden(for: .bottom)
             .alert(
                 emailViewModel.alertTitle,
                 isPresented: emailAlertBinding,

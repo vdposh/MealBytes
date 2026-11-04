@@ -14,6 +14,8 @@ struct ProfileView: View {
         profileViewContentBody
             .navigationTitle("Settings")
             .toolbarTitleDisplayMode(.inline)
+            .scrollEdgeEffectStyle(.soft, for: .top)
+            .scrollEdgeEffectHidden(for: .bottom)
     }
     
     private var profileViewContentBody: some View {

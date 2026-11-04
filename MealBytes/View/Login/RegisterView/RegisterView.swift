@@ -18,6 +18,8 @@ struct RegisterView: View {
             .toolbar {
                 registerViewToolbar
             }
+            .scrollEdgeEffectStyle(.soft, for: .top)
+            .scrollEdgeEffectHidden(for: .bottom)
             .alert(isPresented: $registerViewModel.showAlert) {
                 registerViewModel.getAlert()
             }

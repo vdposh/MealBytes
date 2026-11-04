@@ -18,6 +18,8 @@ struct LoginView: View {
             .toolbar {
                 loginViewToolbar
             }
+            .scrollEdgeEffectStyle(.soft, for: .top)
+            .scrollEdgeEffectHidden(for: .bottom)
             .alert(isPresented: $loginViewModel.showAlert) {
                 loginViewModel.getLoginErrorAlert()
             }

@@ -57,6 +57,8 @@ struct FoodView: View {
             .safeAreaInset(edge: .bottom) {
                 foodViewSafeArea
             }
+            .scrollEdgeEffectStyle(.soft, for: .top)
+            .scrollEdgeEffectHidden(for: .bottom)
             .onChange(of: amountFocused) {
                 let isFocused = amountFocused == true
                 foodViewModel.handleAmountFocusChange(

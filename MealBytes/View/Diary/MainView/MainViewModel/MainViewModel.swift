@@ -556,6 +556,10 @@ final class MainViewModel: ObservableObject {
             return "\(formattedAmount) \(measurement)"
         }
         
+        if measurement == unit {
+            return "\(formattedAmount) \(displayMeasurement)"
+        }
+        
         let totalSize = servingSize * amountValue
         return "\(formattedAmount) \(displayMeasurement) (\(totalSize.asDecimal()) \(unit))"
     }

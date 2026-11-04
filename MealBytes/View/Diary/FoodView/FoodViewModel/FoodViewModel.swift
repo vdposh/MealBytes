@@ -263,14 +263,13 @@ final class FoodViewModel: ObservableObject {
     
     // MARK: - Bookmark Management
     func toggleBookmarkFoodView() async {
-        searchViewModel.displaySearchViewData(for: mealType)
-        
         await MainActor.run {
             isBookmarkFilled.toggle()
         }
         
         await searchViewModel.toggleBookmarkSearchView(
             for: food,
+            mealType: mealType,
             animated: false
         )
         
@@ -388,7 +387,7 @@ final class FoodViewModel: ObservableObject {
     }
     
     func formattedMealText(for serving: Serving, amount: String) -> String {
-        MealItemTextFormatter.format(
+        FormatterMealText.format(
             amountValue: amount.doubleValue ?? 0,
             measurement: serving.measurementDescription,
             servingSize: serving.metricServingAmount,

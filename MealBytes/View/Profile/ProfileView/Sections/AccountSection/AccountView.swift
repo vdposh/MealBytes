@@ -17,6 +17,8 @@ struct AccountView: View {
         }
         .navigationTitle("Account")
         .navigationBarTitleDisplayMode(.inline)
+        .scrollEdgeEffectStyle(.soft, for: .top)
+        .scrollEdgeEffectHidden(for: .bottom)
         .alert(
             profileViewModel.alertTitle,
             isPresented: Binding(

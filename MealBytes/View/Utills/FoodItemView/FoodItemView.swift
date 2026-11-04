@@ -54,6 +54,7 @@ struct FoodItemView: View {
                 protein: protein
             )
         }
+        .transaction { $0.animation = nil }
     }
 }
 

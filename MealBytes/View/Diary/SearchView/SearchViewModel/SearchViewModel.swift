@@ -12,7 +12,11 @@ import OSLog
 protocol SearchViewModelProtocol {
     var foodMetadataDict: [Int: FoodMetadata] { get set }
     
-    func toggleBookmarkSearchView(for food: Food, animated: Bool) async
+    func toggleBookmarkSearchView(
+        for food: Food,
+        mealType:MealType,
+        animated: Bool
+    ) async
     func loadBookmarksSearchView(for mealType: MealType) async
     func loadSearchViewData() async
     func updateMetadata(
@@ -526,35 +530,45 @@ final class SearchViewModel: ObservableObject {
     // MARK: - Toggle Bookmark
     func toggleBookmarkSearchView(
         for food: Food,
+        mealType: MealType,
         animated: Bool = true
     ) async {
-        let isAdding = !bookmarkedFoods.contains(food.searchFoodId)
-        let mealType = selectedMealType
+        let isAdding = !(
+            bookmarkedIdsByType[mealType]?.contains(food.searchFoodId) ?? false
+        )
         
-        let originalFavoriteFoods = favoriteFoods
-        let originalBookmarkedFoods = bookmarkedFoods
+        let originalFavorites = bookmarksByType[mealType] ?? []
+        let originalBookmarked = bookmarkedIdsByType[mealType] ?? []
         
         let update = {
+            var updatedFavorites = originalFavorites
+            var updatedBookmarked = originalBookmarked
+            
             if isAdding {
-                self.favoriteFoods.append(food)
-                self.bookmarkedFoods.insert(food.searchFoodId)
+                if !updatedBookmarked.contains(food.searchFoodId) {
+                    updatedFavorites.append(food)
+                    updatedBookmarked.insert(food.searchFoodId)
+                }
             } else {
-                self.favoriteFoods
+                updatedFavorites
                     .removeAll { $0.searchFoodId == food.searchFoodId }
-                self.bookmarkedFoods.remove(food.searchFoodId)
+                updatedBookmarked.remove(food.searchFoodId)
                 self.removeMetadataIfNotInHistory(
                     for: food,
                     mealType: mealType
                 )
             }
             
-            self.bookmarksByType[mealType] = self.favoriteFoods
-            self.bookmarkedIdsByType[mealType] = self.bookmarkedFoods
+            self.bookmarksByType[mealType] = updatedFavorites
+            self.bookmarkedIdsByType[mealType] = updatedBookmarked
             
-            self.historyFoods = self.visibleHistory(for: mealType)
-            
-            if self.query.isEmpty {
-                self.foods = self.favoriteFoods
+            if self.selectedMealType == mealType {
+                self.favoriteFoods = updatedFavorites
+                self.bookmarkedFoods = updatedBookmarked
+                self.historyFoods = self.visibleHistory(for: mealType)
+                if self.query.isEmpty {
+                    self.foods = updatedFavorites
+                }
             }
         }
         
@@ -569,15 +583,16 @@ final class SearchViewModel: ObservableObject {
         }
         
         do {
+            let finalFavorites = bookmarksByType[mealType] ?? []
             try await firestore
-                .addBookmarkFirestore(favoriteFoods, for: mealType)
+                .addBookmarkFirestore(finalFavorites, for: mealType)
         } catch {
             Logger.search
                 .error("toggleBookmark failed: \(error.localizedDescription)")
             await MainActor.run {
                 rollbackBookmarks(
-                    favorites: originalFavoriteFoods,
-                    bookmarked: originalBookmarkedFoods,
+                    favorites: originalFavorites,
+                    bookmarked: originalBookmarked,
                     for: mealType
                 )
             }
@@ -1132,7 +1147,7 @@ final class SearchViewModel: ObservableObject {
             fat: adjusted.fat,
             carbs: adjusted.carbs,
             protein: adjusted.protein,
-            formattedText: MealItemTextFormatter.format(
+            formattedText: FormatterMealText.format(
                 amountValue: amount,
                 measurement: serving.measurementDescription,
                 servingSize: serving.metricServingAmount,

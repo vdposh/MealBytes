@@ -18,6 +18,8 @@ struct ResetView: View {
             .toolbar {
                 resetViewToolbar
             }
+            .scrollEdgeEffectStyle(.soft, for: .top)
+            .scrollEdgeEffectHidden(for: .bottom)
             .alert(isPresented: $resetViewModel.showAlert) {
                 resetViewModel.getAlert()
             }

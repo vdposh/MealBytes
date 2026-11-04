@@ -24,6 +24,8 @@ struct IntakeSourceView: View {
         }
         .navigationTitle("Goal Source")
         .navigationBarTitleDisplayMode(.inline)
+        .scrollEdgeEffectStyle(.soft, for: .top)
+        .scrollEdgeEffectHidden(for: .bottom)
     }
 }
 

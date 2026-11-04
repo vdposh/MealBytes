@@ -360,8 +360,8 @@ struct SearchView: View {
             }
             .pickerStyle(.segmented)
             .padding(.horizontal)
-            .padding(.top, 4)
-            .padding(.bottom, 2)
+            .padding(.top, 6)
+            .padding(.bottom, 3)
         }
     }
     

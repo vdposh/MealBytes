@@ -45,6 +45,8 @@ struct NutrientTotalsSheet: View {
                 }
             }
         }
+        .scrollEdgeEffectStyle(.soft, for: .top)
+        .scrollEdgeEffectHidden(for: .bottom)
     }
     
     private var closeButton: some View {

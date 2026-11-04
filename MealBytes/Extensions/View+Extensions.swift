@@ -72,7 +72,7 @@ extension View {
                 Button {
                     action()
                 } label: {
-                    Text("Try Again")
+                    Text("Retry")
                         .fontWeight(.medium)
                         .padding(6)
                 }

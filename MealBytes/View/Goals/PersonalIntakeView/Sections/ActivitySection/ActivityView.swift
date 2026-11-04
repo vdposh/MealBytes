@@ -26,6 +26,8 @@ struct ActivityView: View {
             }
         }
         .navigationTitle("Activity")
+        .scrollEdgeEffectStyle(.soft, for: .top)
+        .scrollEdgeEffectHidden(for: .bottom)
     }
 }
 

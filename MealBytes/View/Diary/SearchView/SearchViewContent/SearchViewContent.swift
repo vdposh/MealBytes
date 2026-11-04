@@ -78,6 +78,7 @@ struct SearchViewContent: View {
             resultsSection
         }
         .animation(nil, value: searchViewModel.selectedSegment)
+        .animation(nil, value: searchViewModel.query.isEmpty)
         .scrollDismissesKeyboard(.immediately)
         .overlay {
             FoodAddedAlertView(
@@ -232,7 +233,10 @@ struct SearchViewContent: View {
         ) {
             Task {
                 await searchViewModel
-                    .toggleBookmarkSearchView(for: food)
+                    .toggleBookmarkSearchView(
+                        for: food,
+                        mealType: searchViewModel.selectedMealType
+                    )
             }
         } label: {
             Label(
