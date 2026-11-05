@@ -23,7 +23,7 @@ protocol PersonalIntakeViewModelProtocol {
 }
 
 final class PersonalIntakeViewModel: ObservableObject {
-    @Published var age: String = ""
+    @Published var calculatedPersonalIntake: String = ""
     @Published var weight: String = ""
     @Published var height: String = ""
     @Published var selectedSex: Sex = .notSet
@@ -32,7 +32,7 @@ final class PersonalIntakeViewModel: ObservableObject {
     @Published var selectedHeightUnit: HeightUnit = .cm
     @Published var selectedWeightGoal: WeightGoal = .maintain
     @Published var selectedDistribution: MacroDistribution = .balanced
-    @Published var calculatedPersonalIntake: String = ""
+    @Published var birthDate: Date?
     @Published var isValid: Bool = false
     @Published var didSaveSuccessfully: Bool = false
     @Published var didLoadNonEmptyPersonalIntake: Bool = false
@@ -73,7 +73,20 @@ final class PersonalIntakeViewModel: ObservableObject {
             await MainActor.run {
                 self.calculatedPersonalIntake = personalIntakeData
                     .calculatedPersonalIntake
-                self.age = personalIntakeData.age
+                
+                if let birthDateString = personalIntakeData.birthDate,
+                   let date = ISO8601DateFormatter()
+                    .date(from: birthDateString) {
+                    self.birthDate = date
+                } else if let legacyAge = Int(personalIntakeData.age),
+                          legacyAge > 0 {
+                    self.birthDate = Calendar.current.date(
+                        byAdding: .year,
+                        value: -legacyAge,
+                        to: Date()
+                    )
+                }
+                
                 self.selectedSex = Sex(
                     rawValue: personalIntakeData.selectedSex
                 ) ?? .notSet
@@ -99,7 +112,9 @@ final class PersonalIntakeViewModel: ObservableObject {
                 self.didLoadNonEmptyPersonalIntake = hasAnyData
             }
         } catch {
-            Logger.goals.error("loadPersonalIntake failed: \(error.localizedDescription)")
+            Logger.goals.error(
+                "loadPersonalIntake failed: \(error.localizedDescription)"
+            )
         }
     }
     
@@ -114,7 +129,6 @@ final class PersonalIntakeViewModel: ObservableObject {
     
     func clearPersonalIntake() {
         calculatedPersonalIntake = ""
-        age = ""
         weight = ""
         height = ""
         selectedSex = .notSet
@@ -123,6 +137,7 @@ final class PersonalIntakeViewModel: ObservableObject {
         selectedHeightUnit = .cm
         selectedWeightGoal = .maintain
         selectedDistribution = .balanced
+        birthDate = nil
         isValid = false
     }
     
@@ -130,7 +145,9 @@ final class PersonalIntakeViewModel: ObservableObject {
     func savePersonalIntakeData() async {
         let personalIntakeData = PersonalIntakeData(
             calculatedPersonalIntake: calculatedPersonalIntake,
-            age: age.trimmedLeadingZeros,
+            age: age,
+            birthDate: birthDate
+                .map { ISO8601DateFormatter().string(from: $0) },
             selectedSex: selectedSex.rawValue,
             selectedActivity: selectedActivity.rawValue,
             weight: String(weight.doubleValue ?? 0),
@@ -142,9 +159,13 @@ final class PersonalIntakeViewModel: ObservableObject {
         )
         
         do {
-            try await firestore.savePersonalIntakeFirestore(personalIntakeData)
+            try await firestore.savePersonalIntakeFirestore(
+                personalIntakeData
+            )
         } catch {
-            Logger.goals.error("savePersonalIntakeData failed: \(error.localizedDescription)")
+            Logger.goals.error(
+                "savePersonalIntakeData failed: \(error.localizedDescription)"
+            )
         }
     }
     
@@ -164,25 +185,41 @@ final class PersonalIntakeViewModel: ObservableObject {
     // MARK: - Calculation
     private func setupBindingsPersonalIntakeView() {
         let fields = Publishers.CombineLatest(
-            Publishers.CombineLatest(
-                Publishers.CombineLatest($age, $weight),
-                Publishers.CombineLatest($height, $selectedSex)
-            ),
-            Publishers.CombineLatest(
-                Publishers
-                    .CombineLatest($selectedActivity, $selectedWeightUnit),
-                Publishers
-                    .CombineLatest($selectedHeightUnit, $selectedWeightGoal)
-            )
+            Publishers.CombineLatest($birthDate, $weight),
+            Publishers.CombineLatest($height, $selectedSex)
         )
         
-        fields
+        let options = Publishers.CombineLatest(
+            Publishers.CombineLatest($selectedActivity, $selectedWeightUnit),
+            Publishers.CombineLatest($selectedHeightUnit, $selectedWeightGoal)
+        )
+        
+        Publishers.CombineLatest(fields, options)
             .sink { [weak self] combined1, combined2 in
-                let ((age, weight), (height, sex)) = combined1
-                let ((activity, weightUnit), (heightUnit, weightGoal)) = combined2
+                guard let self else { return }
                 
-                self?.recalculatePersonalIntake(
-                    age: age,
+                let ((birthDate, weight), (height, sex)) = combined1
+                let (
+                    (activity, weightUnit),
+                    (heightUnit, weightGoal)
+                ) = combined2
+                
+                let computedAge: String = {
+                    guard let birthDate else { return "" }
+                    return String(
+                        max(
+                            0,
+                            Calendar.current.dateComponents(
+                                [.year],
+                                from: birthDate,
+                                to: Date()
+                            ).year ?? 0
+                        )
+                    )
+                }()
+                
+                self.recalculatePersonalIntake(
+                    age: computedAge,
                     weight: weight,
                     height: height,
                     sex: sex,
@@ -192,13 +229,13 @@ final class PersonalIntakeViewModel: ObservableObject {
                     weightGoal: weightGoal
                 )
                 
-                self?.isValid = self?.validate(
-                    age: age,
+                self.isValid = self.validate(
+                    age: computedAge,
                     weight: weight,
                     height: height,
                     activity: activity,
                     weightGoal: weightGoal
-                ) ?? false
+                )
             }
             .store(in: &cancellables)
     }
@@ -292,11 +329,19 @@ final class PersonalIntakeViewModel: ObservableObject {
         return (proteinGrams, fatGrams, carbsGrams)
     }
     
-    var formattedAge: String {
-        guard let age = Int(age) else {
-            return age
-        }
-        return "\(age) \(age == 1 ? "year" : "years")"
+    private var age: String {
+        guard let birthDate else { return "" }
+        let years = Calendar.current.dateComponents(
+            [.year],
+            from: birthDate,
+            to: Date()
+        ).year ?? 0
+        return String(max(0, years))
+    }
+    
+    var formattedBirthDate: String {
+        guard let birthDate else { return "" }
+        return birthDate.formatted(date: .long, time: .omitted)
     }
     
     var macroValues: [NutrientType: String] {

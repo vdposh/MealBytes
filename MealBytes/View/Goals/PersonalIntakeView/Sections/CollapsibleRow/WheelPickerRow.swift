@@ -105,7 +105,7 @@ where Unit.RawValue == String, Unit: CaseIterable {
             reusing view: UIView?
         ) -> UIView {
             let label = (view as? UILabel) ?? UILabel()
-            label.font = UIFont.preferredFont(forTextStyle: .title3)
+            label.font = UIFont.preferredFont(forTextStyle: .title2)
             label.textAlignment = .center
             label.textColor = .label
             

@@ -37,7 +37,7 @@ struct DirectionToolbarView: View {
                     )
                 }
             }
-            .glassEffect(.regular.interactive(), in: .capsule)
+            .glassEffect(.regular.interactive())
             .padding(.horizontal, UIScreen.horizontalPadding(focused: focused))
             .padding(.bottom, focused ? 10 : -6)
             .animation(.default, value: focused)

@@ -21,9 +21,9 @@ struct ToolbarButtonView: View {
         } label: {
             Image(systemName: icon)
                 .font(.title2)
-                .padding(12)
+                .frame(width: 50, height: 50)
                 .foregroundStyle(
-                    isActive ? Color.primary : Color(.systemGray2)
+                    isActive ? Color.primary : Color(.placeholderText)
                 )
         }
         .disabled(!isActive)
