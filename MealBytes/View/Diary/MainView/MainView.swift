@@ -164,7 +164,13 @@ struct MainView: View {
                 Image(systemName: "calendar")
             }
             .popover(isPresented: $mainViewModel.showDatePicker) {
-                DatePickerView(mainViewModel: mainViewModel)
+                DatePickerView(
+                    selectedDate: Binding(
+                        get: { mainViewModel.date },
+                        set: { mainViewModel.date = $0 }
+                    ),
+                    onDateChange: { mainViewModel.setDate($0) }
+                )
             }
         }
         

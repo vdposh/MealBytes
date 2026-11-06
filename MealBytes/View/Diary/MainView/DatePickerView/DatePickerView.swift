@@ -8,13 +8,8 @@
 import SwiftUI
 
 struct DatePickerView: View {
-    @State private var selectedDate: Date
-    @ObservedObject var mainViewModel: MainViewModel
-    
-    init(mainViewModel: MainViewModel) {
-        self.mainViewModel = mainViewModel
-        self._selectedDate = State(initialValue: mainViewModel.date)
-    }
+    @Binding var selectedDate: Date
+    let onDateChange: (Date) -> Void
     
     var body: some View {
         DatePicker(
@@ -30,7 +25,7 @@ struct DatePickerView: View {
         .presentationCompactAdaptation(.popover)
         .onChange(of: selectedDate) {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                mainViewModel.setDate(selectedDate)
+                onDateChange(selectedDate)
             }
         }
     }
