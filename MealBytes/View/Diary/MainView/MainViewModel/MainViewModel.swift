@@ -124,7 +124,8 @@ final class MainViewModel: ObservableObject {
                 recalculateNutrients(for: date)
             }
         } catch {
-            Logger.main.error("loadMealItems failed: \(error.localizedDescription)")
+            Logger.main
+                .error("loadMealItems failed: \(error.localizedDescription)")
         }
     }
     
@@ -206,7 +207,8 @@ final class MainViewModel: ObservableObject {
             do {
                 try await firestore.updateMealItemFirestore(updatedItem)
             } catch {
-                Logger.main.error("moveMealItem failed: \(error.localizedDescription)")
+                Logger.main
+                    .error("moveMealItem failed: \(error.localizedDescription)")
             }
         }
     }
@@ -250,7 +252,10 @@ final class MainViewModel: ObservableObject {
             do {
                 try await firestore.deleteMealItemFirestore(itemToDelete)
             } catch {
-                Logger.main.error("deleteMealItemMainView failed: \(error.localizedDescription)")
+                Logger.main
+                    .error(
+                        "deleteMealItemMainView failed: \(error.localizedDescription)"
+                    )
             }
         }
     }
@@ -269,7 +274,8 @@ final class MainViewModel: ObservableObject {
             do {
                 try await firestore.deleteMealItemsFirestore(on: dateToClear)
             } catch {
-                Logger.main.error("clearDay failed: \(error.localizedDescription)")
+                Logger.main
+                    .error("clearDay failed: \(error.localizedDescription)")
             }
         }
     }
@@ -292,7 +298,8 @@ final class MainViewModel: ObservableObject {
                     try await firestore.deleteMealItemFirestore(item)
                 }
             } catch {
-                Logger.main.error("clearDay failed: \(error.localizedDescription)")
+                Logger.main
+                    .error("clearDay failed: \(error.localizedDescription)")
             }
         }
     }
@@ -305,7 +312,10 @@ final class MainViewModel: ObservableObject {
                 displayGoals = display
             }
         } catch {
-            Logger.main.error("loadDisplayGoalsMainView failed: \(error.localizedDescription)")
+            Logger.main
+                .error(
+                    "loadDisplayGoalsMainView failed: \(error.localizedDescription)"
+                )
         }
     }
     
@@ -318,7 +328,8 @@ final class MainViewModel: ObservableObject {
         do {
             try await firestore.saveDisplayGoalsFirestore(display)
         } catch {
-            Logger.main.error("setDisplayGoals failed: \(error.localizedDescription)")
+            Logger.main
+                .error("setDisplayGoals failed: \(error.localizedDescription)")
         }
     }
     
@@ -330,7 +341,10 @@ final class MainViewModel: ObservableObject {
                 energyUnit = EnergyUnit(rawValue: unit) ?? .kcal
             }
         } catch {
-            Logger.main.error("loadEnergyUnitMainView failed: \(error.localizedDescription)")
+            Logger.main
+                .error(
+                    "loadEnergyUnitMainView failed: \(error.localizedDescription)"
+                )
         }
     }
     
@@ -344,7 +358,8 @@ final class MainViewModel: ObservableObject {
         do {
             try await firestore.saveEnergyUnitFirestore(unit.rawValue)
         } catch {
-            Logger.main.error("setEnergyUnit failed: \(error.localizedDescription)")
+            Logger.main
+                .error("setEnergyUnit failed: \(error.localizedDescription)")
         }
     }
     
@@ -357,7 +372,10 @@ final class MainViewModel: ObservableObject {
                 self.intakeSource = current.source
             }
         } catch {
-            Logger.main.error("loadIntakeMainView failed: \(error.localizedDescription)")
+            Logger.main
+                .error(
+                    "loadIntakeMainView failed: \(error.localizedDescription)"
+                )
         }
     }
     
@@ -375,7 +393,10 @@ final class MainViewModel: ObservableObject {
                 self.nutrientTargets = newTargets
             }
         } catch {
-            Logger.main.error("saveCurrentIntakeMainView failed: \(error.localizedDescription)")
+            Logger.main
+                .error(
+                    "saveCurrentIntakeMainView failed: \(error.localizedDescription)"
+                )
         }
     }
     
@@ -612,6 +633,14 @@ final class MainViewModel: ObservableObject {
     }
     
     // MARK: - Alert
+    var clearDayAlertTitle: String {
+        "Clear Day"
+    }
+
+    var clearDayAlertMessage: String {
+        "Delete all food logs for \(formattedDateForAlert())?"
+    }
+    
     func formattedDateForAlert() -> String {
         switch date.relativeDay {
         case .none:
@@ -619,6 +648,15 @@ final class MainViewModel: ObservableObject {
         default:
             date.relativeDay.rawValue
         }
+    }
+
+    var clearMealTypeAlertTitle: String {
+        "Clear Meal Type"
+    }
+
+    var clearMealTypeAlertMessage: String {
+        guard let mealTypeToClear else { return "" }
+        return "Delete all entries in \(mealTypeToClear.rawValue)"
     }
     
     // MARK: - UI Helper
@@ -637,37 +675,6 @@ final class MainViewModel: ObservableObject {
         selectedMealType = mealType
         searchViewModel.displaySearchViewData(for: mealType)
         searchViewModel.resetSearchView()
-    }
-    
-    func clearDayAlert(for date: Date) -> Alert {
-        Alert(
-            title: Text("Clear Day"),
-            message: Text(
-                "Delete all food logs for \(formattedDateForAlert())?"
-            ),
-            primaryButton: .destructive(Text("Delete All")) {
-                self.clearDay()
-            },
-            secondaryButton: .cancel()
-        )
-    }
-    
-    func clearMealTypeAlert() -> Alert {
-        guard let mealType = mealTypeToClear else {
-            return Alert(title: Text("Error"))
-        }
-        
-        return Alert(
-            title: Text("Clear Meal Type"),
-            message: Text("Delete all entries in \(mealType.rawValue)"),
-            primaryButton: .destructive(Text("Delete All")) {
-                self.clearMealType(mealType)
-                self.mealTypeToClear = nil
-            },
-            secondaryButton: .cancel() {
-                self.mealTypeToClear = nil
-            }
-        )
     }
     
     func filteredItems(for mealType: MealType) -> [MealItem] {

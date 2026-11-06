@@ -24,11 +24,15 @@ struct MainView: View {
             .scrollEdgeEffectStyle(.soft, for: .top)
             .scrollEdgeEffectHidden(for: .bottom)
             .alert(
-                isPresented: $mainViewModel.showClearDayAlert,
-                content: {
-                    mainViewModel.clearDayAlert(for: mainViewModel.date)
+                mainViewModel.clearDayAlertTitle,
+                isPresented: $mainViewModel.showClearDayAlert
+            ) {
+                Button("Delete All", role: .destructive) {
+                    mainViewModel.clearDay()
                 }
-            )
+            } message: {
+                Text(mainViewModel.clearDayAlertMessage)
+            }
             .onChange(of: mainViewModel.date) {
                 mainViewModel.scrollToTop()
             }

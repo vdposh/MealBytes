@@ -36,11 +36,18 @@ struct MealHeaderView: View {
         .transaction { $0.animation = nil }
         .headerProminence(.increased)
         .alert(
-            isPresented: $mainViewModel.showClearMealTypeAlert,
-            content: {
-                mainViewModel.clearMealTypeAlert()
+            mainViewModel.clearMealTypeAlertTitle,
+            isPresented: $mainViewModel.showClearMealTypeAlert
+        ) {
+            Button("Delete All", role: .destructive) {
+                if let mealType = mainViewModel.mealTypeToClear {
+                    mainViewModel.clearMealType(mealType)
+                    mainViewModel.mealTypeToClear = nil
+                }
             }
-        )
+        } message: {
+            Text(mainViewModel.clearMealTypeAlertMessage)
+        }
     }
     
     // MARK: - Add Food
