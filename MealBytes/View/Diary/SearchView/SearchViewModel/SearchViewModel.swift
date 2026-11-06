@@ -1382,8 +1382,6 @@ final class SearchViewModel: ObservableObject {
     
     var moveToMenuTitle: String {
         let count = selectedBookmarksCount
-        guard count > 0 else { return "Move to..." }
-        
         let noun = count == 1 ? "Bookmark" : "Bookmarks"
         return "Move \(count) \(noun) to..."
     }

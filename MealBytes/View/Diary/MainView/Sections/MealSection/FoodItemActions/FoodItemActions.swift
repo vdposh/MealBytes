@@ -47,7 +47,6 @@ struct FoodItemActions: View {
                     Text(meal.rawValue).tag(meal)
                 }
             }
-            .labelsVisibility(isContextMenu ? .hidden : .visible)
         } label: {
             Label("Meal Type", systemImage: "fork.knife")
         }

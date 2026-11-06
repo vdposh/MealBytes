@@ -62,18 +62,33 @@ struct GoalsView: View {
         }
         .scrollEdgeEffectStyle(.soft, for: .top)
         .scrollEdgeEffectHidden(for: .bottom)
+        .navigationDestination(isPresented: $goalsViewModel.showIntakeSource) {
+            IntakeSourceView(goalsViewModel: goalsViewModel)
+        }
     }
     
     private var intakeSourceSection: some View {
         Section {
-            NavigationLink {
-                IntakeSourceView(goalsViewModel: goalsViewModel)
+            Button {
+                goalsViewModel.showIntakeSource = true
+                macrosFocus = nil
+                customFocus = nil
             } label: {
                 LabeledContent {
-                    Text(goalsViewModel.selectedIntakeSource.title)
+                    HStack(spacing: 10) {
+                        Text(goalsViewModel.selectedIntakeSource.title)
+                            .lineLimit(1)
+                        
+                        Image(systemName: "chevron.right")
+                            .font(.footnote)
+                            .fontWeight(.bold)
+                            .foregroundStyle(Color(.placeholderText))
+                            .padding(.trailing, 2)
+                    }
                 } label: {
                     Label {
                         Text("Goal Source")
+                            .foregroundStyle(Color.primary)
                     } icon: {
                         Image(systemName: "target")
                             .fontWeight(.medium)

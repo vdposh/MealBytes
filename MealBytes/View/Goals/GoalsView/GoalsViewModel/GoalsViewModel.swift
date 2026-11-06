@@ -16,6 +16,7 @@ protocol GoalsViewModelProtocol {
 final class GoalsViewModel: ObservableObject {
     @Published var selectedIntakeSource: IntakeSource = .personal
     @Published var isSelectedValid: Bool = false
+    @Published var showIntakeSource: Bool = false
     
     private let mainViewModel: MainViewModelProtocol
     let macrosIntakeViewModel: MacrosIntakeViewModelProtocol

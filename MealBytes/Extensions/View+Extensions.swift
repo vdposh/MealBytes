@@ -18,12 +18,15 @@ extension View {
         ContentUnavailableView {
             switch error {
             case .network, .networkRefresh:
-                Label("Network error", systemImage: "wifi.slash")
-                    .symbolEffect(.pulse)
+                Label(
+                    error.title(for: mealType),
+                    systemImage: "wifi.slash"
+                )
+                .symbolEffect(.pulse)
                 
             case .decoding:
                 Label(
-                    "Data processing issue",
+                    error.title(for: mealType),
                     systemImage: "exclamationmark.triangle"
                 )
                 .symbolEffect(.rotate, options: .nonRepeating)
@@ -33,39 +36,31 @@ extension View {
                 
             case .noEntries:
                 Label(
-                    "No \(mealType.rawValue) entries yet",
+                    error.title(for: mealType),
                     systemImage: "fork.knife"
                 )
                 
             case .noBookmarks:
                 Label(
-                    "No \(mealType.rawValue) bookmarks yet",
+                    error.title(for: mealType),
                     systemImage: "bookmark"
                 )
                 
             case .noRecent:
                 Label(
-                    "No \(mealType.rawValue) recent logs yet",
+                    error.title(for: mealType),
                     systemImage: "clock"
                 )
                 
             case .disconnected:
-                Label("Disconnected", systemImage: "person.fill.questionmark")
-                    .symbolEffect(.breathe)
+                Label(
+                    error.title(for: mealType),
+                    systemImage: "person.fill.questionmark"
+                )
+                .symbolEffect(.breathe)
             }
         } description: {
-            switch error {
-            case .noEntries:
-                Text("Search for foods and add them to the diary or bookmarks.")
-            case .noBookmarks:
-                Text("Add favorite foods to bookmarks and they will appear here.")
-            case .noRecent:
-                Text("Foods added to the diary appear here unless bookmarked.")
-            case .disconnected:
-                Text("Account disconnected. Log out and log back in to restore data sync.")
-            default:
-                Text(error.errorDescription)
-            }
+            Text(error.message(for: mealType))
         } actions: {
             switch error {
             case .networkRefresh:

@@ -141,7 +141,7 @@ struct SearchViewContent: View {
                     foodRow(for: food)
                 }
             } header: {
-                Text("Recent Log")
+                Text("Recent Logs")
             }
         }
     }
@@ -273,7 +273,6 @@ struct SearchViewContent: View {
                         Text(meal.rawValue).tag(meal)
                     }
                 }
-                .labelsVisibility(isContextMenu ? .hidden : .visible)
             } label: {
                 Label("Meal Type", systemImage: "fork.knife")
             }
