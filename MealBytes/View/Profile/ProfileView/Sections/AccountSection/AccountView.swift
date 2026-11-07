@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct AccountView: View {
-    @ObservedObject var profileViewModel: ProfileViewModel
+    @Bindable var profileViewModel: ProfileViewModel
     
     var body: some View {
         Form {
@@ -23,22 +23,13 @@ struct AccountView: View {
             profileViewModel.alertTitle,
             isPresented: Binding(
                 get: { profileViewModel.showAlert },
-                set: { newValue in
-                    if !newValue {
-                        Task { @MainActor in
-                            profileViewModel.showAlert = false
-                            profileViewModel.alertContent = nil
-                        }
-                    }
-                }
-            ),
-            actions: {
-                alertActions
-            },
-            message: {
-                Text(profileViewModel.alertMessage)
-            }
-        )
+                set: { if !$0 { profileViewModel.showAlert = false } }
+            )
+        ) {
+            alertActions
+        } message: {
+            Text(profileViewModel.alertMessage)
+        }
     }
     
     private var credentialsSection: some View {

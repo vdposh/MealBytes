@@ -9,9 +9,9 @@ import SwiftUI
 import FirebaseAuth
 
 struct ContentView: View {
-    @ObservedObject var loginViewModel: LoginViewModel
-    @ObservedObject var mainViewModel: MainViewModel
-    @ObservedObject var profileViewModel: ProfileViewModel
+    var loginViewModel: LoginViewModel
+    var mainViewModel: MainViewModel
+    var profileViewModel: ProfileViewModel
     
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -22,8 +22,8 @@ struct ContentView: View {
             case .loggedIn:
                 TabBarView(
                     loginViewModel: loginViewModel,
-                    mainViewModel: mainViewModel,
-                    profileViewModel: profileViewModel
+                    profileViewModel: profileViewModel,
+                    mainViewModel: mainViewModel
                 )
                 
             case .notLoggedIn:

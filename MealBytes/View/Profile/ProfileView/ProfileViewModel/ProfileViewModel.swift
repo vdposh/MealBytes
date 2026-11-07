@@ -8,21 +8,25 @@
 import SwiftUI
 import FirebaseAuth
 import OSLog
+import Observation
 
-final class ProfileViewModel: ObservableObject {
-    @Published var email: String?
-    @Published var deleteConfirmationText: String = ""
-    @Published var alertContent: AlertContentProfile?
-    @Published var energyUnit: EnergyUnit = .kcal
-    @Published var showAlert: Bool = false
-    @Published var displayGoals: Bool = true
-    @Published var isDeletingAccount: Bool = false
+@Observable
+final class ProfileViewModel {
+    var email: String?
+    var deleteConfirmationText: String = ""
+    var alertContent: AlertContentProfile?
+    var energyUnit: EnergyUnit = .kcal
+    var showAlert: Bool = false
+    var displayGoals: Bool = true
+    var isDeletingAccount: Bool = false
     
-    @ObservedObject var loginViewModel: LoginViewModel
+    @ObservationIgnored let loginViewModel: LoginViewModel
     
-    private let firestore: FirebaseFirestoreProtocol = FirebaseFirestore()
-    private let firebaseAuth: FirebaseAuthProtocol = FirebaseAuth()
-    let mainViewModel: MainViewModelProtocol
+    @ObservationIgnored private let firestore:
+    FirebaseFirestoreProtocol = FirebaseFirestore()
+    @ObservationIgnored private let firebaseAuth:
+    FirebaseAuthProtocol = FirebaseAuth()
+    @ObservationIgnored let mainViewModel: MainViewModelProtocol
     
     init(
         loginViewModel: LoginViewModel,
@@ -77,13 +81,17 @@ final class ProfileViewModel: ObservableObject {
                 do {
                     try await firestore.deleteLoginDataFirestore()
                 } catch {
-                    Logger.profile.error("deleteLoginData (signOut) failed: \(error.localizedDescription)")
+                    Logger.profile
+                        .error(
+                            "deleteLoginData (signOut) failed: \(error.localizedDescription)"
+                        )
                 }
             }
             
             resetProfileState()
         } catch {
-            Logger.profile.error("signOutAuth failed: \(error.localizedDescription)")
+            Logger.profile
+                .error("signOutAuth failed: \(error.localizedDescription)")
         }
     }
     
@@ -99,12 +107,18 @@ final class ProfileViewModel: ObservableObject {
             do {
                 try await firestore.deleteLoginDataFirestore()
             } catch {
-                Logger.profile.error("deleteLoginData (deleteAccount) failed: \(error.localizedDescription)")
+                Logger.profile
+                    .error(
+                        "deleteLoginData (deleteAccount) failed: \(error.localizedDescription)"
+                    )
             }
             
             resetProfileState()
         } catch {
-            Logger.profile.error("deleteAccountAuth failed: \(error.localizedDescription)")
+            Logger.profile
+                .error(
+                    "deleteAccountAuth failed: \(error.localizedDescription)"
+                )
         }
         
         await MainActor.run {

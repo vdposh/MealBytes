@@ -6,7 +6,6 @@
 //
 
 import SwiftUI
-import FirebaseCore
 
 struct MealItem: Codable, Identifiable, Hashable {
     let id: UUID

@@ -9,7 +9,7 @@ import SwiftUI
 
 struct ResetView: View {
     @FocusState private var resetFocus: Bool?
-    @StateObject private var resetViewModel = ResetViewModel()
+    @State private var resetViewModel = ResetViewModel()
     
     var body: some View {
         resetViewContentBody

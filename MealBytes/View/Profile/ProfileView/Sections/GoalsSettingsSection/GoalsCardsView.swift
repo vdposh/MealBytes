@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct GoalsCardsView: View {
-    @ObservedObject var profileViewModel: ProfileViewModel
+    var profileViewModel: ProfileViewModel
     
     var body: some View {
         Toggle(isOn: Binding(

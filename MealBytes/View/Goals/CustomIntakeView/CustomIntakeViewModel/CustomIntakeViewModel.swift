@@ -7,6 +7,7 @@
 
 import SwiftUI
 import OSLog
+import Observation
 
 protocol CustomIntakeViewModelProtocol {
     var caloriesKcal: String { get }
@@ -22,18 +23,20 @@ protocol CustomIntakeViewModelProtocol {
     func energyUnitChanged(to newUnit: EnergyUnit)
 }
 
-final class CustomIntakeViewModel: ObservableObject {
-    @Published var calories: String = ""
-    @Published var protein: String = ""
-    @Published var fat: String = ""
-    @Published var carbohydrate: String = ""
-    @Published var didSaveSuccessfully: Bool = false
-    @Published var didLoadNonEmptyCustomIntake: Bool = false
+@Observable
+final class CustomIntakeViewModel {
+    var calories: String = ""
+    var protein: String = ""
+    var fat: String = ""
+    var carbohydrate: String = ""
+    var didSaveSuccessfully: Bool = false
+    var didLoadNonEmptyCustomIntake: Bool = false
     
-    private var lastEnergyUnit: EnergyUnit
+    @ObservationIgnored private var lastEnergyUnit: EnergyUnit
     
-    private let mainViewModel: MainViewModelProtocol
-    private let firestore: FirebaseFirestoreProtocol = FirebaseFirestore()
+    @ObservationIgnored private let mainViewModel: MainViewModelProtocol
+    @ObservationIgnored private let firestore:
+    FirebaseFirestoreProtocol = FirebaseFirestore()
     
     init(mainViewModel: MainViewModelProtocol) {
         self.mainViewModel = mainViewModel
@@ -59,7 +62,8 @@ final class CustomIntakeViewModel: ObservableObject {
                 !data.protein.isEmpty
             }
         } catch {
-            Logger.goals.error("loadCustomIntake failed: \(error.localizedDescription)")
+            Logger.goals
+                .error("loadCustomIntake failed: \(error.localizedDescription)")
         }
     }
     
@@ -95,7 +99,8 @@ final class CustomIntakeViewModel: ObservableObject {
         do {
             try await firestore.saveCustomIntakeFirestore(data)
         } catch {
-            Logger.goals.error("saveCustomIntake failed: \(error.localizedDescription)")
+            Logger.goals
+                .error("saveCustomIntake failed: \(error.localizedDescription)")
         }
     }
     

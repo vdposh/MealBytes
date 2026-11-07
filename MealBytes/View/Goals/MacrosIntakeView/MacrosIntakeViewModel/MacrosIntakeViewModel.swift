@@ -6,8 +6,8 @@
 //
 
 import SwiftUI
-import Combine
 import OSLog
+import Observation
 
 protocol MacrosIntakeViewModelProtocol {
     var isValid: Bool { get }
@@ -23,28 +23,28 @@ protocol MacrosIntakeViewModelProtocol {
     func normalizeInputs()
 }
 
-final class MacrosIntakeViewModel: ObservableObject {
-    @Published var calories: String = ""
-    @Published var fat: String = ""
-    @Published var carbohydrate: String = ""
-    @Published var protein: String = ""
-    @Published var isValid: Bool = false
-    @Published var didSaveSuccessfully: Bool = false
-    @Published var didLoadNonEmptyIntake: Bool = false
+@Observable
+final class MacrosIntakeViewModel {
+    var calories: String = ""
+    var fat: String = "" {
+        didSet { recalculate() }
+    }
+    var carbohydrate: String = "" {
+        didSet { recalculate() }
+    }
+    var protein: String = "" {
+        didSet { recalculate() }
+    }
+    var isValid: Bool = false
+    var didSaveSuccessfully: Bool = false
+    var didLoadNonEmptyIntake: Bool = false
     
-    private let firestore: FirebaseFirestoreProtocol = FirebaseFirestore()
-    private let mainViewModel: MainViewModelProtocol
-    
-    private var cancellables = Set<AnyCancellable>()
+    @ObservationIgnored private let firestore:
+    FirebaseFirestoreProtocol = FirebaseFirestore()
+    @ObservationIgnored private let mainViewModel: MainViewModelProtocol
     
     init(mainViewModel: MainViewModelProtocol) {
         self.mainViewModel = mainViewModel
-        
-        setupBindingsMacrosIntakeView()
-    }
-    
-    deinit {
-        cancellables.removeAll()
     }
     
     // MARK: - Load MacrosIntake Data
@@ -64,7 +64,8 @@ final class MacrosIntakeViewModel: ObservableObject {
                 !macrosIntakeData.protein.isEmpty
             }
         } catch {
-            Logger.goals.error("loadMacrosIntake failed: \(error.localizedDescription)")
+            Logger.goals
+                .error("loadMacrosIntake failed: \(error.localizedDescription)")
         }
     }
     
@@ -97,7 +98,10 @@ final class MacrosIntakeViewModel: ObservableObject {
         do {
             try await firestore.saveMacrosIntakeFirestore(macrosIntakeData)
         } catch {
-            Logger.goals.error("saveMacrosIntakeData failed: \(error.localizedDescription)")
+            Logger.goals
+                .error(
+                    "saveMacrosIntakeData failed: \(error.localizedDescription)"
+                )
         }
     }
     
@@ -115,26 +119,18 @@ final class MacrosIntakeViewModel: ObservableObject {
     }
     
     // MARK: - Calculation
-    private func setupBindingsMacrosIntakeView() {
-        let fields = Publishers.CombineLatest3($fat, $carbohydrate, $protein)
+    private func recalculate() {
+        calculateCalories(
+            fat: fat,
+            carbohydrate: carbohydrate,
+            protein: protein
+        )
         
-        fields
-            .sink { [weak self] fat, carb, protein in
-                guard let self else { return }
-                
-                self.calculateCalories(
-                    fat: fat,
-                    carbohydrate: carb,
-                    protein: protein
-                )
-                
-                self.isValid = self.validate(
-                    fat: fat,
-                    carbohydrate: carb,
-                    protein: protein
-                )
-            }
-            .store(in: &cancellables)
+        isValid = validate(
+            fat: fat,
+            carbohydrate: carbohydrate,
+            protein: protein
+        )
     }
     
     private func validate(

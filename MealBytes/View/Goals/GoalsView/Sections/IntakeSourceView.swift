@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct IntakeSourceView: View {
-    @ObservedObject var goalsViewModel: GoalsViewModel
+    var goalsViewModel: GoalsViewModel
     
     var body: some View {
         Form {

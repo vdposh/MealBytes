@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct GoalsSection: View {
-    @ObservedObject var mainViewModel: MainViewModel
+    var mainViewModel: MainViewModel
     
     var body: some View {
         Section {

@@ -9,7 +9,7 @@ import SwiftUI
 
 struct MacrosIntakeView: View {
     @FocusState.Binding var focus: MacronutrientsFocus?
-    @ObservedObject var macrosIntakeViewModel: MacrosIntakeViewModel
+    @Bindable var macrosIntakeViewModel: MacrosIntakeViewModel
     
     var body: some View {
         Section(

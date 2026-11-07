@@ -9,7 +9,7 @@ import SwiftUI
 
 struct RegisterView: View {
     @FocusState private var registerFocus: RegisterField?
-    @StateObject private var registerViewModel = RegisterViewModel()
+    @State private var registerViewModel = RegisterViewModel()
     
     var body: some View {
         registerViewContentBody

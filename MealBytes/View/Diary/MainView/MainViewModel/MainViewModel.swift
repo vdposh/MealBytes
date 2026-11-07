@@ -6,8 +6,8 @@
 //
 
 import SwiftUI
-import FirebaseCore
 import OSLog
+import Observation
 
 protocol MainViewModelProtocol {
     var date: Date { get set }
@@ -32,40 +32,43 @@ protocol MainViewModelProtocol {
     func resetMainState()
 }
 
-final class MainViewModel: ObservableObject {
-    @Published var date = Date() {
+@Observable
+final class MainViewModel {
+    var date = Date() {
         didSet {
             handleDateChange(from: oldValue, to: date)
         }
     }
-    @Published var mealItemsByDate: [String: [MealType: [MealItem]]] = [:]
-    @Published var nutrientSummaries: [NutrientType: Double]
-    @Published var expandedSections: [MealType: Bool] = [:]
-    @Published var energyUnit: EnergyUnit = .kcal
-    @Published var selectedMealType: MealType?
-    @Published var selectedFoodItem: MealItem?
-    @Published var mealTypeToClear: MealType?
-    @Published var itemToMove: MealItem?
-    @Published var itemMoveDate: Date = Date()
-    @Published var intakeSource: String = ""
-    @Published var nutrientTargets = NutrientTargets()
-    @Published var showDatePicker: Bool = false
-    @Published var showItemDatePicker: Bool = false
-    @Published var showGoals: Bool = false
-    @Published var displayGoals: Bool = true
-    @Published var showNutrientTotals: Bool = false
-    @Published var showClearDayAlert: Bool = false
-    @Published var showClearMealTypeAlert: Bool = false
-    @Published var isExpanded: Bool = false
-    @Published var isChangingDate: Bool = false
+    var mealItemsByDate: [String: [MealType: [MealItem]]] = [:]
+    var nutrientSummaries: [NutrientType: Double]
+    var expandedSections: [MealType: Bool] = [:]
+    var energyUnit: EnergyUnit = .kcal
+    var selectedMealType: MealType?
+    var selectedFoodItem: MealItem?
+    var mealTypeToClear: MealType?
+    var itemToMove: MealItem?
+    var itemMoveDate: Date = Date()
+    var intakeSource: String = ""
+    var nutrientTargets = NutrientTargets()
+    var showDatePicker: Bool = false
+    var showItemDatePicker: Bool = false
+    var showGoals: Bool = false
+    var displayGoals: Bool = true
+    var showNutrientTotals: Bool = false
+    var showClearDayAlert: Bool = false
+    var showClearMealTypeAlert: Bool = false
+    var isExpanded: Bool = false
+    var isChangingDate: Bool = false
     
-    let calendar = Calendar.current
+    @ObservationIgnored let calendar = Calendar.current
     
-    private let firestore: FirebaseFirestoreProtocol = FirebaseFirestore()
-    lazy var searchViewModel: SearchViewModelProtocol = SearchViewModel(
+    @ObservationIgnored private let firestore:
+    FirebaseFirestoreProtocol = FirebaseFirestore()
+    @ObservationIgnored lazy var searchViewModel:
+    SearchViewModelProtocol = SearchViewModel(
         mainViewModel: self
     )
-    lazy var goalsViewModel = GoalsViewModel(
+    @ObservationIgnored lazy var goalsViewModel = GoalsViewModel(
         mainViewModel: self,
         macrosIntakeViewModel: MacrosIntakeViewModel(mainViewModel: self),
         personalIntakeViewModel: PersonalIntakeViewModel(mainViewModel: self),

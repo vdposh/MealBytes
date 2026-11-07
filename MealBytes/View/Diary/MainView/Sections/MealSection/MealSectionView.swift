@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct MealSectionView: View {
-    @ObservedObject var mainViewModel: MainViewModel
+    var mainViewModel: MainViewModel
     
     let mealType: MealType
     

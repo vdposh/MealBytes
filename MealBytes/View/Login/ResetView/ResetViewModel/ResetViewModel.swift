@@ -7,16 +7,19 @@
 
 import SwiftUI
 import FirebaseAuth
+import Observation
 
-final class ResetViewModel: ObservableObject {
-    @Published var email: String = ""
-    @Published var success: Bool = false
-    @Published var showAlert: Bool = false
-    @Published var isLoading: Bool = false
+@Observable
+final class ResetViewModel {
+    var email: String = ""
+    var success: Bool = false
+    var showAlert: Bool = false
+    var isLoading: Bool = false
     
-    private var error: AuthError?
+    @ObservationIgnored private var error: AuthError?
     
-    private let firebaseAuth: FirebaseAuthProtocol = FirebaseAuth()
+    @ObservationIgnored private let firebaseAuth:
+    FirebaseAuthProtocol = FirebaseAuth()
     
     // MARK: - Reset Password
     func resetPassword() async {

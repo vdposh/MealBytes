@@ -7,21 +7,25 @@
 
 import SwiftUI
 import FirebaseAuth
+import Observation
 
-final class LoginViewModel: ObservableObject {
-    @Published var email: String = ""
-    @Published var password: String = ""
-    @Published var showAlert: Bool = false
-    @Published var showErrorAlert: Bool = false
-    @Published var isLoggedIn: Bool = false
-    @Published var isLoading: Bool = true
-    @Published var isSignIn: Bool = false
+@Observable
+final class LoginViewModel {
+    var email: String = ""
+    var password: String = ""
+    var showAlert: Bool = false
+    var showErrorAlert: Bool = false
+    var isLoggedIn: Bool = false
+    var isLoading: Bool = true
+    var isSignIn: Bool = false
     
-    private var error: AuthError?
+    @ObservationIgnored private var error: AuthError?
     
-    private let firestore: FirebaseFirestoreProtocol = FirebaseFirestore()
-    private let firebaseAuth: FirebaseAuthProtocol = FirebaseAuth()
-    private let mainViewModel: MainViewModelProtocol
+    @ObservationIgnored private let firestore:
+    FirebaseFirestoreProtocol = FirebaseFirestore()
+    @ObservationIgnored private let firebaseAuth:
+    FirebaseAuthProtocol = FirebaseAuth()
+    @ObservationIgnored private let mainViewModel: MainViewModelProtocol
     
     init(mainViewModel: MainViewModelProtocol) {
         self.mainViewModel = mainViewModel
@@ -206,7 +210,9 @@ final class LoginViewModel: ObservableObject {
     func commonErrorAlert() -> Alert {
         return Alert(
             title: Text("Error"),
-            message: Text("Something went wrong while processing the request. Try again."),
+            message: Text(
+                "Something went wrong while processing the request. Try again."
+            ),
             dismissButton: .default(Text("OK"))
         )
     }

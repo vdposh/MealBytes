@@ -27,10 +27,10 @@ struct MealBytesApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var systemColorScheme
     
-    @StateObject private var mainViewModel: MainViewModel
-    @StateObject private var loginViewModel: LoginViewModel
-    @StateObject private var profileViewModel: ProfileViewModel
-    @StateObject private var themeManager: ThemeManager
+    @State private var mainViewModel: MainViewModel
+    @State private var loginViewModel: LoginViewModel
+    @State private var profileViewModel: ProfileViewModel
+    @State private var themeManager: ThemeManager
     
     init() {
         let mainViewModel = MainViewModel()
@@ -41,10 +41,10 @@ struct MealBytesApp: App {
         )
         let themeManager = ThemeManager()
         
-        _mainViewModel = StateObject(wrappedValue: mainViewModel)
-        _loginViewModel = StateObject(wrappedValue: loginViewModel)
-        _profileViewModel = StateObject(wrappedValue: profileViewModel)
-        _themeManager = StateObject(wrappedValue: themeManager)
+        _mainViewModel = State(initialValue: mainViewModel)
+        _loginViewModel = State(initialValue: loginViewModel)
+        _profileViewModel = State(initialValue: profileViewModel)
+        _themeManager = State(initialValue: themeManager)
     }
     
     var body: some Scene {
@@ -54,7 +54,7 @@ struct MealBytesApp: App {
                 mainViewModel: mainViewModel,
                 profileViewModel: profileViewModel
             )
-            .environmentObject(themeManager)
+            .environment(themeManager)
             .preferredColorScheme(themeManager.appliedColorScheme)
             .onChange(of: scenePhase) {
                 if scenePhase == .active {

@@ -14,7 +14,7 @@ struct FoodView: View {
     
     private let isEditingMealItem: Bool
     
-    @StateObject private var foodViewModel: FoodViewModel
+    @State private var foodViewModel: FoodViewModel
     
     init(
         mealType: MealType,
@@ -31,8 +31,8 @@ struct FoodView: View {
         self._mealType = State(initialValue: mealType)
         self.isEditingMealItem = isEditingMealItem
         
-        _foodViewModel = StateObject(
-            wrappedValue: FoodViewModel(
+        _foodViewModel = State(
+            initialValue: FoodViewModel(
                 food: food,
                 mealType: mealType,
                 searchViewModel: searchViewModel,
@@ -146,7 +146,11 @@ struct FoodView: View {
         Section {
             DatePickerRow(
                 selectedDate: $foodViewModel.selectedDate,
-                isPresented: $foodViewModel.showDatePicker
+                isPresented: $foodViewModel.showDatePicker,
+                onTap: {
+                    amountFocused = nil
+                    foodViewModel.normalizeAmount()
+                }
             )
             
             Picker("Meal Type", selection: $mealType) {

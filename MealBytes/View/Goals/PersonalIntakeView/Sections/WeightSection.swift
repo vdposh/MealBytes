@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct WeightSection: View {
-    @ObservedObject var personalIntakeViewModel: PersonalIntakeViewModel
+    @Bindable var personalIntakeViewModel: PersonalIntakeViewModel
     
     var body: some View {
         CollapsibleRow(

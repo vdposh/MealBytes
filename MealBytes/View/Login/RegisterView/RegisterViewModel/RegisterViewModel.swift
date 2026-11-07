@@ -8,22 +8,25 @@
 import SwiftUI
 import Combine
 import FirebaseAuth
+import Observation
 
-final class RegisterViewModel: ObservableObject {
-    @Published var email: String = ""
-    @Published var password: String = ""
-    @Published var confirmPassword: String = ""
-    @Published var timerText: String = ""
-    @Published var showAlert: Bool = false
-    @Published var isResendEnabled: Bool = false
-    @Published var showResendOptions: Bool = false
-    @Published var isRegisterLoading: Bool = false
+@Observable
+final class RegisterViewModel {
+    var email: String = ""
+    var password: String = ""
+    var confirmPassword: String = ""
+    var timerText: String = ""
+    var showAlert: Bool = false
+    var isResendEnabled: Bool = false
+    var showResendOptions: Bool = false
+    var isRegisterLoading: Bool = false
     
-    private var error: AuthError?
-    private var remainingSeconds: Int = 60
+    @ObservationIgnored private var error: AuthError?
+    @ObservationIgnored private var remainingSeconds: Int = 60
     
-    private let firebaseAuth: FirebaseAuthProtocol = FirebaseAuth()
-    private var timerSubscription: AnyCancellable?
+    @ObservationIgnored private let firebaseAuth:
+    FirebaseAuthProtocol = FirebaseAuth()
+    @ObservationIgnored private var timerSubscription: AnyCancellable?
     
     deinit {
         timerSubscription?.cancel()

@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct EnergyUnitView: View {
-    @ObservedObject var profileViewModel: ProfileViewModel
+    var profileViewModel: ProfileViewModel
     
     var body: some View {
         Picker("Calories", selection: Binding(

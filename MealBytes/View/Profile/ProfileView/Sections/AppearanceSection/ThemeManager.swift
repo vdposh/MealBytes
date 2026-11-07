@@ -6,9 +6,20 @@
 //
 
 import SwiftUI
+import Observation
 
-final class ThemeManager: ObservableObject {
-    @AppStorage("selectedTheme") var selectedTheme: ThemeMode = .system
+@Observable
+final class ThemeManager {
+    private static let selectedThemeKey = "selectedTheme"
+    
+    var selectedTheme: ThemeMode {
+        didSet {
+            UserDefaults.standard.set(
+                selectedTheme.rawValue,
+                forKey: Self.selectedThemeKey
+            )
+        }
+    }
     
     var appliedColorScheme: ColorScheme? {
         switch selectedTheme {
@@ -16,6 +27,13 @@ final class ThemeManager: ObservableObject {
         case .dark: return .dark
         case .system: return nil
         }
+    }
+    
+    init() {
+        let raw = UserDefaults.standard.string(
+            forKey: Self.selectedThemeKey
+        )
+        self.selectedTheme = raw.flatMap(ThemeMode.init(rawValue:)) ?? .system
     }
 }
 

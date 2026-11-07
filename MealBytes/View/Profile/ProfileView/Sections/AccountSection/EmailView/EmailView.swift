@@ -9,11 +9,11 @@ import SwiftUI
 
 struct EmailView: View {
     @FocusState private var emailFocus: Bool?
-    @StateObject private var emailViewModel = EmailViewModel()
+    @State private var emailViewModel: EmailViewModel
     
     init(currentEmail: String = "") {
-        _emailViewModel = StateObject(
-            wrappedValue: EmailViewModel(currentEmail: currentEmail)
+        _emailViewModel = State(
+            initialValue: EmailViewModel(currentEmail: currentEmail)
         )
     }
     
@@ -28,15 +28,14 @@ struct EmailView: View {
             .scrollEdgeEffectHidden(for: .bottom)
             .alert(
                 emailViewModel.alertTitle,
-                isPresented: emailAlertBinding,
-                actions: {
-                    alertActions
-                },
-                message: {
-                    Text(emailViewModel.alertMessage)
-                }
-            )
+                isPresented: emailAlertBinding
+            ) {
+                alertActions
+            } message: {
+                Text(emailViewModel.alertMessage)
+            }
             .task {
+                emailViewModel.resetState()
                 emailFocus = true
             }
     }
@@ -83,13 +82,7 @@ struct EmailView: View {
     private var emailAlertBinding: Binding<Bool> {
         Binding(
             get: { emailViewModel.alertType != nil },
-            set: { newValue in
-                if !newValue {
-                    Task { @MainActor in
-                        emailViewModel.alertType = nil
-                    }
-                }
-            }
+            set: { if !$0 { emailViewModel.alertType = nil } }
         )
     }
     

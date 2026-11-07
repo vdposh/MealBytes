@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct AgeSection: View {
-    @ObservedObject var personalIntakeViewModel: PersonalIntakeViewModel
+    var personalIntakeViewModel: PersonalIntakeViewModel
     
     private var defaultDate: Date {
         Calendar.current.date(
@@ -41,12 +41,8 @@ struct AgeSection: View {
             DatePicker(
                 "Birthdate",
                 selection: Binding(
-                    get: {
-                        personalIntakeViewModel.birthDate ?? defaultDate
-                    },
-                    set: {
-                        personalIntakeViewModel.birthDate = $0
-                    }
+                    get: { personalIntakeViewModel.birthDate ?? defaultDate },
+                    set: { personalIntakeViewModel.birthDate = $0 }
                 ),
                 in: dateRange,
                 displayedComponents: .date

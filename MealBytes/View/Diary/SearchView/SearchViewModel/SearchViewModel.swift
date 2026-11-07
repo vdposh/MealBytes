@@ -6,8 +6,8 @@
 //
 
 import SwiftUI
-import Combine
 import OSLog
+import Observation
 
 protocol SearchViewModelProtocol {
     var foodMetadataDict: [Int: FoodMetadata] { get set }
@@ -31,101 +31,67 @@ protocol SearchViewModelProtocol {
     func resetSearchView()
 }
 
-final class SearchViewModel: ObservableObject {
-    @Published var foods: [Food] = []
-    @Published var favoriteFoods: [Food] = []
-    @Published var historyFoods: [Food] = []
-    @Published var bookmarkedFoods: Set<Int> = []
-    @Published var foodMetadataDict: [Int: FoodMetadata] = [:]
-    @Published var selectedItems = Set<Food.ID>()
-    @Published var appError: AppError?
-    @Published var addError: AppError?
-    @Published var selectedFood: Food?
-    @Published var selectedMealType: MealType = .breakfast
-    @Published var selectedSegment: ListSegment = .bookmarks
-    @Published var addErrorMessage: String = ""
-    @Published var debouncedQuery: String = ""
-    @Published var query: String = "" {
+@Observable
+final class SearchViewModel {
+    var foods: [Food] = []
+    var favoriteFoods: [Food] = []
+    var historyFoods: [Food] = []
+    var bookmarkedFoods: Set<Int> = []
+    var foodMetadataDict: [Int: FoodMetadata] = [:]
+    var selectedItems = Set<Food.ID>()
+    var appError: AppError?
+    var addError: AppError?
+    var selectedFood: Food?
+    var selectionVersion: Int = 0
+    var selectedMealType: MealType = .breakfast
+    var selectedSegment: ListSegment = .bookmarks
+    var addErrorMessage: String = ""
+    var debouncedQuery: String = ""
+    var query: String = "" {
         didSet {
-            if query.isEmpty {
-                resetSearch()
-            }
+            handleQueryChange()
         }
     }
-    @Published var isLoading: Bool = false
-    @Published var isAddingLoading: Bool = false
-    @Published var showMealType: Bool = false
-    @Published var showRemoveBookmarksDialog: Bool = false
-    @Published var showRemoveHistoryDialog = false
-    @Published var isEditingActive = false
-    @Published var isMoving = false
-    @Published var showAddErrorAlert = false
-    @Published var isFoodAddedAlertVisible: Bool = false
-    @Published var isAlertInProgress: Bool = false
+    var isLoading: Bool = false
+    var isAddingLoading: Bool = false
+    var showMealType: Bool = false
+    var showRemoveBookmarksDialog: Bool = false
+    var showRemoveHistoryDialog = false
+    var isEditingActive = false
+    var isMoving = false
+    var showAddErrorAlert = false
+    var isFoodAddedAlertVisible: Bool = false
+    var isAlertInProgress: Bool = false
     
-    private var bookmarksByType: [MealType: [Food]] = [:]
-    private var bookmarkedIdsByType: [MealType: Set<Int>] = [:]
-    private var metadataByType: [MealType: [Int: FoodMetadata]] = [:]
+    @ObservationIgnored private var bookmarksByType: [MealType: [Food]] = [:]
+    @ObservationIgnored private var bookmarkedIdsByType:
+    [MealType: Set<Int>] = [:]
+    @ObservationIgnored private var metadataByType:
+    [MealType: [Int: FoodMetadata]] = [:]
     
-    private var historyByType: [MealType: [Food]] = [:]
-    private let maxHistoryCount = 12
+    @ObservationIgnored private var historyByType: [MealType: [Food]] = [:]
+    @ObservationIgnored private let maxHistoryCount = 12
     
-    private var maxResultsPerPage: Int = 20
-    private var currentPage: Int = 0
-    private var isLastPage = false
+    @ObservationIgnored private var maxResultsPerPage: Int = 20
+    @ObservationIgnored private var currentPage: Int = 0
+    @ObservationIgnored private var isLastPage = false
     
-    private let fatSecretManager: FatSecretManagerProtocol = FatSecretManager()
-    private let firestore: FirebaseFirestoreProtocol = FirebaseFirestore()
-    private let firebaseAuth: FirebaseAuthProtocol = FirebaseAuth()
-    let mainViewModel: MainViewModelProtocol
+    @ObservationIgnored private let fatSecretManager:
+    FatSecretManagerProtocol = FatSecretManager()
+    @ObservationIgnored private let firestore:
+    FirebaseFirestoreProtocol = FirebaseFirestore()
+    @ObservationIgnored private let firebaseAuth:
+    FirebaseAuthProtocol = FirebaseAuth()
+    @ObservationIgnored let mainViewModel: MainViewModelProtocol
     
-    private var currentSearchTask: Task<Void, Never>?
-    
-    private var cancellables = Set<AnyCancellable>()
+    @ObservationIgnored private var currentSearchTask: Task<Void, Never>?
+    @ObservationIgnored private var debounceSearchTask: Task<Void, Never>?
     
     init(mainViewModel: MainViewModelProtocol) {
         self.mainViewModel = mainViewModel
-        
-        setupBindingsSearchView()
-    }
-    
-    deinit {
-        cancellables.removeAll()
     }
     
     // MARK: - Search
-    private func setupBindingsSearchView() {
-        $query
-            .removeDuplicates()
-            .sink { [weak self] query in
-                guard let self else { return }
-                
-                if query.isEmpty {
-                    self.debouncedQuery = ""
-                    return
-                }
-                
-                if self.debouncedQuery.isEmpty {
-                    self.debouncedQuery = query
-                    self.currentPage = 0
-                    self.performSearch(query)
-                }
-            }
-            .store(in: &cancellables)
-        
-        $query
-            .debounce(for: .seconds(0.3), scheduler: DispatchQueue.main)
-            .removeDuplicates()
-            .sink { [weak self] query in
-                guard let self, !query.isEmpty,
-                      self.debouncedQuery != query else { return }
-                self.debouncedQuery = query
-                self.currentPage = 0
-                self.performSearch(query)
-            }
-            .store(in: &cancellables)
-    }
-    
     func performSearch(_ query: String) {
         if query.isEmpty {
             foods = favoriteFoods
@@ -196,7 +162,34 @@ final class SearchViewModel: ObservableObject {
         }
     }
     
+    private func handleQueryChange() {
+        if query.isEmpty {
+            resetSearch()
+            return
+        }
+        
+        if debouncedQuery.isEmpty {
+            debouncedQuery = query
+            currentPage = 0
+            performSearch(query)
+            return
+        }
+        
+        debounceSearchTask?.cancel()
+        debounceSearchTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(0.3))
+            guard !Task.isCancelled, let self,
+                  !self.query.isEmpty,
+                  self.debouncedQuery != self.query else { return }
+            self.debouncedQuery = self.query
+            self.currentPage = 0
+            self.performSearch(self.query)
+        }
+    }
+    
     private func resetSearch() {
+        debounceSearchTask?.cancel()
+        debounceSearchTask = nil
         currentPage = 0
         isLastPage = false
         foods = favoriteFoods
@@ -1103,6 +1096,7 @@ final class SearchViewModel: ObservableObject {
         
         return true
     }
+    
     // MARK: - Batch Helpers
     private func makeMealItem(
         from food: Food,

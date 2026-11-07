@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct GoalsSettingsSection: View {
-    @ObservedObject var profileViewModel: ProfileViewModel
+    var profileViewModel: ProfileViewModel
     
     var body: some View {
         Section {

@@ -6,8 +6,8 @@
 //
 
 import SwiftUI
-import Combine
 import OSLog
+import Observation
 
 protocol PersonalIntakeViewModelProtocol {
     var isValid: Bool { get }
@@ -22,41 +22,51 @@ protocol PersonalIntakeViewModelProtocol {
     func conditionallyClearPersonalIntake()
 }
 
-final class PersonalIntakeViewModel: ObservableObject {
-    @Published var calculatedPersonalIntake: String = ""
-    @Published var weight: String = ""
-    @Published var height: String = ""
-    @Published var selectedSex: Sex = .notSet
-    @Published var selectedActivity: Activity = .notSelected
-    @Published var selectedWeightUnit: WeightUnit = .kg
-    @Published var selectedHeightUnit: HeightUnit = .cm
-    @Published var selectedWeightGoal: WeightGoal = .maintain
-    @Published var selectedDistribution: MacroDistribution = .balanced
-    @Published var birthDate: Date?
-    @Published var isValid: Bool = false
-    @Published var didSaveSuccessfully: Bool = false
-    @Published var didLoadNonEmptyPersonalIntake: Bool = false
-    @Published var isExpandedAge: Bool = false
-    @Published var isExpandedWeight: Bool = false
-    @Published var isExpandedHeight: Bool = false
+@Observable
+final class PersonalIntakeViewModel {
+    var calculatedPersonalIntake: String = ""
+    var weight: String = "" {
+        didSet { recalculate() }
+    }
+    var height: String = "" {
+        didSet { recalculate() }
+    }
+    var selectedSex: Sex = .notSet {
+        didSet { recalculate() }
+    }
+    var selectedActivity: Activity = .notSelected {
+        didSet { recalculate() }
+    }
+    var selectedWeightUnit: WeightUnit = .kg {
+        didSet { recalculate() }
+    }
+    var selectedHeightUnit: HeightUnit = .cm {
+        didSet { recalculate() }
+    }
+    var selectedWeightGoal: WeightGoal = .maintain {
+        didSet { recalculate() }
+    }
+    var selectedDistribution: MacroDistribution = .balanced
+    var birthDate: Date? {
+        didSet { recalculate() }
+    }
+    var isValid: Bool = false
+    var didSaveSuccessfully: Bool = false
+    var didLoadNonEmptyPersonalIntake: Bool = false
+    var isExpandedAge: Bool = false
+    var isExpandedWeight: Bool = false
+    var isExpandedHeight: Bool = false
     
     var proteinPercentage: Double { selectedDistribution.protein }
     var fatPercentage: Double { selectedDistribution.fat }
     var carbsPercentage: Double { selectedDistribution.carbs }
     
-    private let firestore: FirebaseFirestoreProtocol = FirebaseFirestore()
-    private let mainViewModel: MainViewModelProtocol
-    
-    private var cancellables = Set<AnyCancellable>()
+    @ObservationIgnored private let firestore:
+    FirebaseFirestoreProtocol = FirebaseFirestore()
+    @ObservationIgnored private let mainViewModel: MainViewModelProtocol
     
     init(mainViewModel: MainViewModelProtocol) {
         self.mainViewModel = mainViewModel
-        
-        setupBindingsPersonalIntakeView()
-    }
-    
-    deinit {
-        cancellables.removeAll()
     }
     
     // MARK: - Load PersonalIntake Data
@@ -183,61 +193,39 @@ final class PersonalIntakeViewModel: ObservableObject {
     }
     
     // MARK: - Calculation
-    private func setupBindingsPersonalIntakeView() {
-        let fields = Publishers.CombineLatest(
-            Publishers.CombineLatest($birthDate, $weight),
-            Publishers.CombineLatest($height, $selectedSex)
+    private func recalculate() {
+        let computedAge: String = {
+            guard let birthDate else { return "" }
+            return String(
+                max(
+                    0,
+                    Calendar.current.dateComponents(
+                        [.year],
+                        from: birthDate,
+                        to: Date()
+                    ).year ?? 0
+                )
+            )
+        }()
+        
+        recalculatePersonalIntake(
+            age: computedAge,
+            weight: weight,
+            height: height,
+            sex: selectedSex,
+            activity: selectedActivity,
+            weightUnit: selectedWeightUnit,
+            heightUnit: selectedHeightUnit,
+            weightGoal: selectedWeightGoal
         )
         
-        let options = Publishers.CombineLatest(
-            Publishers.CombineLatest($selectedActivity, $selectedWeightUnit),
-            Publishers.CombineLatest($selectedHeightUnit, $selectedWeightGoal)
+        isValid = validate(
+            age: computedAge,
+            weight: weight,
+            height: height,
+            activity: selectedActivity,
+            weightGoal: selectedWeightGoal
         )
-        
-        Publishers.CombineLatest(fields, options)
-            .sink { [weak self] combined1, combined2 in
-                guard let self else { return }
-                
-                let ((birthDate, weight), (height, sex)) = combined1
-                let (
-                    (activity, weightUnit),
-                    (heightUnit, weightGoal)
-                ) = combined2
-                
-                let computedAge: String = {
-                    guard let birthDate else { return "" }
-                    return String(
-                        max(
-                            0,
-                            Calendar.current.dateComponents(
-                                [.year],
-                                from: birthDate,
-                                to: Date()
-                            ).year ?? 0
-                        )
-                    )
-                }()
-                
-                self.recalculatePersonalIntake(
-                    age: computedAge,
-                    weight: weight,
-                    height: height,
-                    sex: sex,
-                    activity: activity,
-                    weightUnit: weightUnit,
-                    heightUnit: heightUnit,
-                    weightGoal: weightGoal
-                )
-                
-                self.isValid = self.validate(
-                    age: computedAge,
-                    weight: weight,
-                    height: height,
-                    activity: activity,
-                    weightGoal: weightGoal
-                )
-            }
-            .store(in: &cancellables)
     }
     
     private func validate(

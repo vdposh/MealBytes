@@ -9,7 +9,7 @@ import SwiftUI
 
 struct LoginView: View {
     @FocusState private var loginFocus: LoginField?
-    @ObservedObject var loginViewModel: LoginViewModel
+    @Bindable var loginViewModel: LoginViewModel
     
     var body: some View {
         loginViewContentBody

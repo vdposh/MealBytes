@@ -6,24 +6,28 @@
 //
 
 import SwiftUI
-import Combine
+import Observation
 
 protocol GoalsViewModelProtocol {
     func clearGoalsView()
     func loadGoalsData() async
 }
 
-final class GoalsViewModel: ObservableObject {
-    @Published var selectedIntakeSource: IntakeSource = .personal
-    @Published var isSelectedValid: Bool = false
-    @Published var showIntakeSource: Bool = false
+@Observable
+final class GoalsViewModel {
+    var selectedIntakeSource: IntakeSource = .personal {
+        didSet { updateSelectedValid() }
+    }
+    var isSelectedValid: Bool = false
+    var showIntakeSource: Bool = false
     
-    private let mainViewModel: MainViewModelProtocol
-    let macrosIntakeViewModel: MacrosIntakeViewModelProtocol
-    let personalIntakeViewModel: PersonalIntakeViewModelProtocol
-    let customIntakeViewModel: CustomIntakeViewModelProtocol
-    
-    private var cancellables = Set<AnyCancellable>()
+    @ObservationIgnored private let mainViewModel: MainViewModelProtocol
+    @ObservationIgnored let macrosIntakeViewModel:
+    MacrosIntakeViewModelProtocol
+    @ObservationIgnored let personalIntakeViewModel:
+    PersonalIntakeViewModelProtocol
+    @ObservationIgnored let customIntakeViewModel:
+    CustomIntakeViewModelProtocol
     
     init(
         mainViewModel: MainViewModelProtocol,
@@ -35,12 +39,6 @@ final class GoalsViewModel: ObservableObject {
         self.macrosIntakeViewModel = macrosIntakeViewModel
         self.personalIntakeViewModel = personalIntakeViewModel
         self.customIntakeViewModel = customIntakeViewModel
-        
-        setupValidation()
-    }
-    
-    deinit {
-        cancellables.removeAll()
     }
     
     // MARK: - Load Goals Data
@@ -76,33 +74,6 @@ final class GoalsViewModel: ObservableObject {
     }
     
     // MARK: - Calculation
-    private func setupValidation() {
-        if let macros = macrosIntakeViewModel as? MacrosIntakeViewModel {
-            macros.$isValid
-                .receive(on: RunLoop.main)
-                .sink { [weak self] _ in
-                    self?.updateSelectedValid()
-                }
-                .store(in: &cancellables)
-        }
-        
-        if let personal = personalIntakeViewModel as? PersonalIntakeViewModel {
-            personal.$isValid
-                .receive(on: RunLoop.main)
-                .sink { [weak self] _ in
-                    self?.updateSelectedValid()
-                }
-                .store(in: &cancellables)
-        }
-        
-        $selectedIntakeSource
-            .receive(on: RunLoop.main)
-            .sink { [weak self] _ in
-                self?.updateSelectedValid()
-            }
-            .store(in: &cancellables)
-    }
-    
     private func updateSelectedValid() {
         switch selectedIntakeSource {
         case .personal:

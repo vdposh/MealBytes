@@ -22,7 +22,7 @@ struct PreviewContentView {
             mainViewModel: mainViewModel,
             profileViewModel: profileViewModel
         )
-        .environmentObject(themeManager)
+        .environment(themeManager)
     }
 }
 

@@ -6,10 +6,9 @@
 //
 
 import SwiftUI
-import FirebaseCore
 
 struct MainView: View {
-    @ObservedObject var mainViewModel: MainViewModel
+    @Bindable var mainViewModel: MainViewModel
     
     var body: some View {
         mainViewContentBody
@@ -164,13 +163,7 @@ struct MainView: View {
                 Image(systemName: "calendar")
             }
             .popover(isPresented: $mainViewModel.showDatePicker) {
-                DatePickerView(
-                    selectedDate: Binding(
-                        get: { mainViewModel.date },
-                        set: { mainViewModel.date = $0 }
-                    ),
-                    onDateChange: { mainViewModel.setDate($0) }
-                )
+                DatePickerView(mainViewModel: mainViewModel)
             }
         }
         

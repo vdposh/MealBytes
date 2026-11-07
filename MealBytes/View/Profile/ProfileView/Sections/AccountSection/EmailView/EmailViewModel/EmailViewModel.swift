@@ -7,16 +7,21 @@
 
 import SwiftUI
 import FirebaseAuth
+import Observation
 
-final class EmailViewModel: ObservableObject {
-    @Published var alertType: EmailAlertType?
-    @Published var newEmail: String = ""
-    @Published var password: String = ""
-    @Published var isLoading: Bool = false
+@Observable
+final class EmailViewModel {
+    var alertType: EmailAlertType?
+    var newEmail: String = ""
+    var password: String = ""
+    var isLoading: Bool = false
     
-    private let firebaseAuth: FirebaseAuthProtocol = FirebaseAuth()
+    @ObservationIgnored private let initialEmail: String
+    @ObservationIgnored private let firebaseAuth:
+    FirebaseAuthProtocol = FirebaseAuth()
     
     init(currentEmail: String = "") {
+        self.initialEmail = currentEmail
         self.newEmail = currentEmail
     }
     
@@ -124,6 +129,13 @@ final class EmailViewModel: ObservableObject {
             }
         }
         return .unknownError
+    }
+    
+    func resetState() {
+        alertType = nil
+        password = ""
+        newEmail = initialEmail
+        isLoading = false
     }
     
     // MARK: - Alert

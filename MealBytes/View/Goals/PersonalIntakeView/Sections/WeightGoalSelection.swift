@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct WeightGoalSelection: View {
-    @ObservedObject var personalIntakeViewModel: PersonalIntakeViewModel
+    @Bindable var personalIntakeViewModel: PersonalIntakeViewModel
     
     var body: some View {
         Picker(

@@ -9,9 +9,9 @@ import SwiftUI
 
 struct TabBarView: View {
     @State private var selectedTab: Tabs = .diary
-    @ObservedObject var loginViewModel: LoginViewModel
-    @ObservedObject var mainViewModel: MainViewModel
-    @ObservedObject var profileViewModel: ProfileViewModel
+    @Bindable var loginViewModel: LoginViewModel
+    @Bindable var profileViewModel: ProfileViewModel
+    var mainViewModel: MainViewModel
     
     var body: some View {
         TabView(selection: $selectedTab) {

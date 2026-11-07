@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct MealHeaderView: View {
-    @ObservedObject var mainViewModel: MainViewModel
+    @Bindable var mainViewModel: MainViewModel
     
     let mealType: MealType
     let title: String

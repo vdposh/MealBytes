@@ -8,20 +8,11 @@
 import SwiftUI
 
 struct AppearanceSection: View {
-    @EnvironmentObject var themeManager: ThemeManager
+    @Environment(ThemeManager.self) var themeManager
     
     var body: some View {
         Section {
-            NavigationLink {
-                AppearanceView(themeManager: themeManager)
-                    .environmentObject(themeManager)
-            } label: {
-                LabeledContent {
-                    Text(themeManager.selectedTheme.themeName)
-                } label: {
-                    Text("Appearance")
-                }
-            }
+            AppearanceView(themeManager: themeManager)
         }
     }
 }

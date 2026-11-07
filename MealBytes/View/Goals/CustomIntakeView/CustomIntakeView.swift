@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct CustomIntakeView: View {
-    @ObservedObject var customIntakeViewModel: CustomIntakeViewModel
+    @Bindable var customIntakeViewModel: CustomIntakeViewModel
     @FocusState.Binding var focus: CustomIntakeFocus?
     
     private let focusOrder: [CustomIntakeFocus] = [

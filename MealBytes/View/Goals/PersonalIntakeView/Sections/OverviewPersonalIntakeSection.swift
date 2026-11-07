@@ -8,7 +8,7 @@
 import SwiftUI
 
 struct OverviewPersonalIntakeSection: View {
-    @ObservedObject var personalIntakeViewModel: PersonalIntakeViewModel
+    var personalIntakeViewModel: PersonalIntakeViewModel
     
     var body: some View {
         Section {

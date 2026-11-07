@@ -9,7 +9,7 @@ import SwiftUI
 
 struct SearchViewContent: View {
     @Binding var editModeState: EditMode
-    @ObservedObject var searchViewModel: SearchViewModel
+    @Bindable var searchViewModel: SearchViewModel
     
     let mealType: MealType
     
@@ -96,8 +96,7 @@ struct SearchViewContent: View {
         )
         .onChange(of: searchViewModel.selectedItems) {
             withAnimation {
-                searchViewModel
-                    .selectedItems = searchViewModel.selectedItems
+                searchViewModel.selectionVersion &+= 1
             }
         }
     }

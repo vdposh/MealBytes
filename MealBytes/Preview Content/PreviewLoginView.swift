@@ -15,7 +15,7 @@ struct PreviewLoginView {
         
         return NavigationStack {
             LoginView(loginViewModel: loginViewModel)
-                .environmentObject(themeManager)
+                .environment(themeManager)
         }
     }
 }

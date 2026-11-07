@@ -9,7 +9,7 @@ import SwiftUI
 
 struct PasswordView: View {
     @FocusState private var passwordFocus: PasswordField?
-    @StateObject private var passwordViewModel = PasswordViewModel()
+    @State private var passwordViewModel = PasswordViewModel()
     
     var body: some View {
         passwordViewContentBody
@@ -22,14 +22,12 @@ struct PasswordView: View {
             .scrollEdgeEffectHidden(for: .bottom)
             .alert(
                 passwordViewModel.alertTitle,
-                isPresented: passwordAlertBinding,
-                actions: {
-                    alertActions
-                },
-                message: {
-                    Text(passwordViewModel.alertMessage)
-                }
-            )
+                isPresented: passwordAlertBinding
+            ) {
+                alertActions
+            } message: {
+                Text(passwordViewModel.alertMessage)
+            }
             .task {
                 passwordFocus = .currentPassword
             }
@@ -101,13 +99,7 @@ struct PasswordView: View {
     private var passwordAlertBinding: Binding<Bool> {
         Binding(
             get: { passwordViewModel.showAlert },
-            set: { newValue in
-                if !newValue {
-                    Task { @MainActor in
-                        passwordViewModel.showAlert = false
-                    }
-                }
-            }
+            set: { if !$0 { passwordViewModel.showAlert = false } }
         )
     }
     

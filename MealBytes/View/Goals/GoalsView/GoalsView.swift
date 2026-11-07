@@ -11,7 +11,7 @@ struct GoalsView: View {
     @FocusState private var customFocus: CustomIntakeFocus?
     @FocusState private var macrosFocus: MacronutrientsFocus?
     @Environment(\.dismiss) private var dismiss
-    @ObservedObject var goalsViewModel: GoalsViewModel
+    @Bindable var goalsViewModel: GoalsViewModel
     
     private let customOrder: [CustomIntakeFocus] = [
         .calories, .fat, .carbohydrate, .protein

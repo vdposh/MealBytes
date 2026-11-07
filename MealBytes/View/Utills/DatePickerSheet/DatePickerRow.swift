@@ -10,10 +10,12 @@ import SwiftUI
 struct DatePickerRow: View {
     @Binding var selectedDate: Date
     @Binding var isPresented: Bool
+    var onTap: (() -> Void)? = nil
     
     var body: some View {
         Button {
             isPresented = true
+            onTap?()
         } label: {
             LabeledContent {
                 HStack(spacing: 10) {

@@ -6,31 +6,32 @@
 //
 
 import SwiftUI
-import FirebaseCore
+import Observation
 
-final class FoodViewModel: ObservableObject {
-    @Published var selectedServing: Serving?
-    @Published var appError: AppError?
-    @Published var selectedDate: Date
-    @Published var amount: String = ""
-    @Published var originalAmount: String = ""
-    @Published var isLoading: Bool = true
-    @Published var isError: Bool = false
-    @Published var isBookmarkFilled: Bool = false
-    @Published var hasLoadedDetails = false
-    @Published var showDatePicker: Bool = false
-    @Published var foodDetail: FoodDetail? {
+@Observable
+final class FoodViewModel {
+    var selectedServing: Serving?
+    var appError: AppError?
+    var selectedDate: Date
+    var amount: String = ""
+    var originalAmount: String = ""
+    var isLoading: Bool = true
+    var isError: Bool = false
+    var isBookmarkFilled: Bool = false
+    var hasLoadedDetails = false
+    var showDatePicker: Bool = false
+    var foodDetail: FoodDetail? {
         didSet {
             self.selectedServing = nil
         }
     }
     
-    private let originalMealType: MealType
-    private let originalCreatedAt: Date
-    private let originalDate: Date
-    private let originalMealItemId: UUID
-    private let initialMeasurementDescription: String
-    private let isEditingMealItem: Bool
+    @ObservationIgnored private let originalMealType: MealType
+    @ObservationIgnored private let originalCreatedAt: Date
+    @ObservationIgnored private let originalDate: Date
+    @ObservationIgnored private let originalMealItemId: UUID
+    @ObservationIgnored private let initialMeasurementDescription: String
+    @ObservationIgnored private let isEditingMealItem: Bool
     private var didChangeMealType: Bool {
         mealType != originalMealType
     }
@@ -38,10 +39,12 @@ final class FoodViewModel: ObservableObject {
     let food: Food
     var mealType: MealType
     
-    private let fatSecretManager: FatSecretManagerProtocol = FatSecretManager()
-    private let firestore: FirebaseFirestoreProtocol = FirebaseFirestore()
-    private var searchViewModel: SearchViewModelProtocol
-    let mainViewModel: MainViewModelProtocol
+    @ObservationIgnored private let fatSecretManager:
+    FatSecretManagerProtocol = FatSecretManager()
+    @ObservationIgnored private let firestore:
+    FirebaseFirestoreProtocol = FirebaseFirestore()
+    @ObservationIgnored private var searchViewModel: SearchViewModelProtocol
+    @ObservationIgnored let mainViewModel: MainViewModelProtocol
     
     init(
         food: Food,

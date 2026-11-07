@@ -10,7 +10,7 @@ import SwiftUI
 struct SearchView: View {
     @State private var editModeState: EditMode = .inactive
     @Environment(\.dismiss) private var dismiss
-    @ObservedObject var searchViewModel: SearchViewModel
+    @Bindable var searchViewModel: SearchViewModel
     
     init(searchViewModel: SearchViewModel) {
         self.searchViewModel = searchViewModel
@@ -99,23 +99,24 @@ struct SearchView: View {
     private var selectAllButton: some ToolbarContent {
         ToolbarItem(placement: .bottomBar) {
             let sourceIds = searchViewModel.currentSegmentFoodIds
+            let _ = searchViewModel.selectionVersion
+            let allSelected = !sourceIds.isEmpty
+            && sourceIds.isSubset(of: searchViewModel.selectedItems)
             
-            if !sourceIds.isEmpty {
-                if sourceIds.isSubset(of: searchViewModel.selectedItems) {
-                    Button("Deselect All") {
-                        withAnimation {
-                            searchViewModel.selectedItems.subtract(sourceIds)
-                        }
+            if allSelected {
+                Button("Deselect All") {
+                    withAnimation {
+                        searchViewModel.selectedItems.subtract(sourceIds)
                     }
-                    .fontWeight(.medium)
-                } else {
-                    Button("Select All") {
-                        withAnimation {
-                            searchViewModel.selectedItems.formUnion(sourceIds)
-                        }
-                    }
-                    .fontWeight(.medium)
                 }
+                .fontWeight(.medium)
+            } else {
+                Button("Select All") {
+                    withAnimation {
+                        searchViewModel.selectedItems.formUnion(sourceIds)
+                    }
+                }
+                .fontWeight(.medium)
             }
         }
     }
@@ -136,9 +137,7 @@ struct SearchView: View {
             Button(role: .confirm) {
                 let foodsToAdd = searchViewModel.selectedFoodsToAdd
                 
-                searchViewModel.isAddingLoading = true
-                
-                exitEditMode()
+                exitEditMode(isAdding: true)
                 
                 Task {
                     let success = await searchViewModel.addMealItemsBatch(
@@ -372,11 +371,21 @@ struct SearchView: View {
         }
     }
     
-    private func exitEditMode() {
+    private func exitEditMode(isAdding: Bool = false) {
         guard !searchViewModel.isMoving else { return }
         
-        withAnimation {
-            editModeState = .inactive
+        if isAdding {
+            withAnimation {
+                searchViewModel.isAddingLoading = true
+            }
+            
+            Task { @MainActor in
+                editModeState = .inactive
+            }
+        } else {
+            withAnimation {
+                editModeState = .inactive
+            }
         }
         
         searchViewModel.selectedItems.removeAll()

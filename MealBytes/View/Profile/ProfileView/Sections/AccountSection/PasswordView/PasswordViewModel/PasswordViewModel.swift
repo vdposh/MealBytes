@@ -7,18 +7,21 @@
 
 import SwiftUI
 import FirebaseAuth
+import Observation
 
-final class PasswordViewModel: ObservableObject {
-    @Published var currentPassword: String = ""
-    @Published var newPassword: String = ""
-    @Published var confirmPassword: String = ""
-    @Published var showAlert: Bool = false
-    @Published var alertTitle: String = ""
-    @Published var alertMessage: String = ""
-    @Published var isSuccess: Bool = false
-    @Published var isLoading: Bool = false
+@Observable
+final class PasswordViewModel {
+    var currentPassword: String = ""
+    var newPassword: String = ""
+    var confirmPassword: String = ""
+    var showAlert: Bool = false
+    var alertTitle: String = ""
+    var alertMessage: String = ""
+    var isSuccess: Bool = false
+    var isLoading: Bool = false
     
-    private let firebaseAuth: FirebaseAuthProtocol = FirebaseAuth()
+    @ObservationIgnored private let firebaseAuth:
+    FirebaseAuthProtocol = FirebaseAuth()
     
     // MARK: - Change Password
     func changePassword() async {
