@@ -94,11 +94,6 @@ struct SearchViewContent: View {
             searchViewModel.showRemoveHistoryDialog ||
             searchViewModel.showAddErrorAlert
         )
-        .onChange(of: searchViewModel.selectedItems) {
-            withAnimation {
-                searchViewModel.refreshSelectAllState()
-            }
-        }
     }
     
     // MARK: - Bookmarks Section
