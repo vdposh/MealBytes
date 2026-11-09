@@ -57,7 +57,9 @@ struct EmailView: View {
                     }
                 )
             } footer: {
-                Text("Enter a new email. A verification link will be sent to it.")
+                Text(
+                    "Enter a new email. A verification link will be sent to it."
+                )
             }
         }
         .disabled(emailViewModel.isLoading)

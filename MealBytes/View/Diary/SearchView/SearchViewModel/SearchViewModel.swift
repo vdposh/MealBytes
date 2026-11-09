@@ -42,7 +42,6 @@ final class SearchViewModel {
     var appError: AppError?
     var addError: AppError?
     var selectedFood: Food?
-    var selectionVersion: Int = 0
     var selectedMealType: MealType = .breakfast
     var selectedSegment: ListSegment = .bookmarks
     var addErrorMessage: String = ""
@@ -58,6 +57,7 @@ final class SearchViewModel {
     var showRemoveBookmarksDialog: Bool = false
     var showRemoveHistoryDialog = false
     var isEditingActive = false
+    var isAllSelected: Bool = false
     var isMoving = false
     var showAddErrorAlert = false
     var isFoodAddedAlertVisible: Bool = false
@@ -1204,6 +1204,7 @@ final class SearchViewModel {
         
         withAnimation {
             selectedSegment = segment
+            refreshSelectAllState()
         }
         
         Task {
@@ -1217,6 +1218,12 @@ final class SearchViewModel {
                     )
             }
         }
+    }
+    
+    func refreshSelectAllState() {
+        let sourceIds = currentSegmentFoodIds
+        isAllSelected = !sourceIds.isEmpty
+        && sourceIds.isSubset(of: selectedItems)
     }
     
     var currentSegmentFoodIds: Set<Food.ID> {

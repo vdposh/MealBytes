@@ -96,7 +96,7 @@ struct SearchViewContent: View {
         )
         .onChange(of: searchViewModel.selectedItems) {
             withAnimation {
-                searchViewModel.selectionVersion &+= 1
+                searchViewModel.refreshSelectAllState()
             }
         }
     }

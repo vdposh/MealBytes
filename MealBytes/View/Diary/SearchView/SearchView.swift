@@ -85,53 +85,6 @@ struct SearchView: View {
     
     // MARK: - Editing Buttons
     @ToolbarContentBuilder
-    private var cancelEditButton: some ToolbarContent {
-        ToolbarItem(placement: .cancellationAction) {
-            Button {
-                exitEditMode()
-            } label: {
-                Text("Cancel")
-            }
-        }
-    }
-    
-    @ToolbarContentBuilder
-    private var selectAllButton: some ToolbarContent {
-        ToolbarItem(placement: .bottomBar) {
-            let sourceIds = searchViewModel.currentSegmentFoodIds
-            let _ = searchViewModel.selectionVersion
-            let allSelected = !sourceIds.isEmpty
-            && sourceIds.isSubset(of: searchViewModel.selectedItems)
-            
-            if allSelected {
-                Button("Deselect All") {
-                    withAnimation {
-                        searchViewModel.selectedItems.subtract(sourceIds)
-                    }
-                }
-                .fontWeight(.medium)
-            } else {
-                Button("Select All") {
-                    withAnimation {
-                        searchViewModel.selectedItems.formUnion(sourceIds)
-                    }
-                }
-                .fontWeight(.medium)
-            }
-        }
-    }
-    
-    // MARK: - Bookmarks Bottom Bar
-    @ToolbarContentBuilder
-    private var bookmarksBottomBar: some ToolbarContent {
-        if searchViewModel.selectedSegment == .bookmarks {
-            ToolbarSpacer(.flexible, placement: .bottomBar)
-            bookmarksMealTypeMenu
-            bookmarksRemoveButton
-        }
-    }
-    
-    @ToolbarContentBuilder
     private var addButton: some ToolbarContent {
         ToolbarItem {
             Button(role: .confirm) {
@@ -161,131 +114,156 @@ struct SearchView: View {
     }
     
     @ToolbarContentBuilder
-    private var bookmarksMealTypeMenu: some ToolbarContent {
-        ToolbarItem(placement: .bottomBar) {
-            Menu {
-                Picker(
-                    searchViewModel.moveToMenuTitle,
-                    selection: Binding(
-                        get: { searchViewModel.selectedMealType },
-                        set: { newMealType in
-                            let ids = searchViewModel.selectedItems
-                            let foodsToMove = searchViewModel
-                                .favoriteFoods.filter {
-                                    ids.contains($0.searchFoodId)
-                                }
-                            
-                            exitEditMode()
-                            
-                            Task {
-                                await searchViewModel
-                                    .transferBookmarks(
-                                        for: foodsToMove,
-                                        to: newMealType
-                                    )
-                            }
-                        }
-                    )
-                ) {
-                    ForEach(MealType.allCases, id: \.self) { meal in
-                        Text(meal.rawValue).tag(meal)
-                    }
-                }
-                .labelsVisibility(.visible)
+    private var cancelEditButton: some ToolbarContent {
+        ToolbarItem(placement: .cancellationAction) {
+            Button {
+                exitEditMode()
             } label: {
-                Image(systemName: "fork.knife")
+                Text("Cancel")
             }
-            .menuOrder(.fixed)
-            .transaction { $0.animation = nil }
-            .disabled(searchViewModel.selectedBookmarksCount == 0)
         }
     }
     
     @ToolbarContentBuilder
-    private var bookmarksRemoveButton: some ToolbarContent {
+    private var selectAllButton: some ToolbarContent {
         ToolbarItem(placement: .bottomBar) {
-            Button {
-                searchViewModel.showRemoveBookmarksDialog = true
-            } label: {
-                Image(systemName: "bookmark.slash")
-            }
-            .transaction { $0.animation = nil }
-            .disabled(searchViewModel.selectedBookmarksCount == 0)
-            .confirmationDialog(
-                searchViewModel.removeDialogMessage,
-                isPresented: $searchViewModel.showRemoveBookmarksDialog,
-                titleVisibility: .visible
-            ) {
-                Button(role: .destructive) {
-                    let ids = searchViewModel.selectedItems
-                    
-                    exitEditMode()
-                    
-                    Task {
-                        await searchViewModel.removeSelectedBookmarks(ids: ids)
+            if searchViewModel.isAllSelected {
+                Button("Deselect All") {
+                    withAnimation {
+                        searchViewModel.selectedItems.subtract(
+                            searchViewModel.currentSegmentFoodIds
+                        )
                     }
+                }
+                .fontWeight(.medium)
+            } else {
+                Button("Select All") {
+                    withAnimation {
+                        searchViewModel.selectedItems.formUnion(
+                            searchViewModel.currentSegmentFoodIds
+                        )
+                    }
+                }
+                .fontWeight(.medium)
+            }
+        }
+        
+        ToolbarSpacer(.flexible, placement: .bottomBar)
+    }
+    
+    // MARK: - Bookmarks Bottom Bar
+    @ToolbarContentBuilder
+    private var bookmarksBottomBar: some ToolbarContent {
+        if searchViewModel.selectedSegment == .bookmarks {
+            ToolbarItemGroup(placement: .bottomBar) {
+                Menu {
+                    Picker(
+                        searchViewModel.moveToMenuTitle,
+                        selection: Binding(
+                            get: { searchViewModel.selectedMealType },
+                            set: { newMealType in
+                                let ids = searchViewModel.selectedItems
+                                let foodsToMove = searchViewModel
+                                    .favoriteFoods.filter {
+                                        ids.contains($0.searchFoodId)
+                                    }
+                                
+                                exitEditMode()
+                                
+                                Task {
+                                    await searchViewModel
+                                        .transferBookmarks(
+                                            for: foodsToMove,
+                                            to: newMealType
+                                        )
+                                }
+                            }
+                        )
+                    ) {
+                        ForEach(MealType.allCases, id: \.self) { meal in
+                            Text(meal.rawValue).tag(meal)
+                        }
+                    }
+                    .labelsVisibility(.visible)
                 } label: {
-                    Text(searchViewModel.removeDialogTitle)
+                    Image(systemName: "fork.knife")
+                }
+                .menuOrder(.fixed)
+                .transaction { $0.animation = nil }
+                .disabled(searchViewModel.selectedBookmarksCount == 0)
+                
+                Button {
+                    searchViewModel.showRemoveBookmarksDialog = true
+                } label: {
+                    Image(systemName: "bookmark.slash")
+                }
+                .transaction { $0.animation = nil }
+                .disabled(searchViewModel.selectedBookmarksCount == 0)
+                .confirmationDialog(
+                    searchViewModel.removeDialogMessage,
+                    isPresented: $searchViewModel.showRemoveBookmarksDialog,
+                    titleVisibility: .visible
+                ) {
+                    Button(role: .destructive) {
+                        let ids = searchViewModel.selectedItems
+                        
+                        exitEditMode()
+                        
+                        Task {
+                            await searchViewModel
+                                .removeSelectedBookmarks(ids: ids)
+                        }
+                    } label: {
+                        Text(searchViewModel.removeDialogTitle)
+                    }
                 }
             }
         }
     }
     
-    // MARK: - Editing Recent Bottom Bar
+    // MARK: - Recent Bottom Bar
     @ToolbarContentBuilder
     private var recentBottomBar: some ToolbarContent {
         if searchViewModel.selectedSegment == .recent {
-            ToolbarSpacer(.flexible, placement: .bottomBar)
-            recentAddBookmarksButton
-            recentDeleteButton
-        }
-    }
-    
-    @ToolbarContentBuilder
-    private var recentAddBookmarksButton: some ToolbarContent {
-        ToolbarItem(placement: .bottomBar) {
-            Button {
-                let ids = searchViewModel.selectedItems
-                let foodsToAdd = searchViewModel.historyFoods.filter {
-                    ids.contains($0.searchFoodId)
-                }
-                
-                exitEditMode()
-                
-                Task {
-                    await searchViewModel.addBookmarks(for: foodsToAdd)
-                }
-            } label: {
-                Image(systemName: "bookmark")
-            }
-            .transaction { $0.animation = nil }
-            .disabled(searchViewModel.selectedHistoryCount == 0)
-        }
-    }
-    
-    @ToolbarContentBuilder
-    private var recentDeleteButton: some ToolbarContent {
-        ToolbarItem(placement: .bottomBar) {
-            Button(role: .destructive) {
-                searchViewModel.showRemoveHistoryDialog = true
-            }
-            .transaction { $0.animation = nil }
-            .disabled(searchViewModel.selectedHistoryCount == 0)
-            .confirmationDialog(
-                searchViewModel.deleteHistoryDialogMessage,
-                isPresented: $searchViewModel.showRemoveHistoryDialog,
-                titleVisibility: .visible
-            ) {
-                Button(role: .destructive) {
+            ToolbarItemGroup(placement: .bottomBar) {
+                Button {
                     let ids = searchViewModel.selectedItems
+                    let foodsToAdd = searchViewModel.historyFoods.filter {
+                        ids.contains($0.searchFoodId)
+                    }
                     
                     exitEditMode()
                     
                     Task {
-                        await searchViewModel.deleteHistoryItem(for: ids)
+                        await searchViewModel.addBookmarks(for: foodsToAdd)
                     }
                 } label: {
-                    Text(searchViewModel.deleteHistoryDialogTitle)
+                    Image(systemName: "bookmark")
+                }
+                .transaction { $0.animation = nil }
+                .disabled(searchViewModel.selectedHistoryCount == 0)
+                
+                Button(role: .destructive) {
+                    searchViewModel.showRemoveHistoryDialog = true
+                }
+                .transaction { $0.animation = nil }
+                .disabled(searchViewModel.selectedHistoryCount == 0)
+                .confirmationDialog(
+                    searchViewModel.deleteHistoryDialogMessage,
+                    isPresented: $searchViewModel.showRemoveHistoryDialog,
+                    titleVisibility: .visible
+                ) {
+                    Button(role: .destructive) {
+                        let ids = searchViewModel.selectedItems
+                        
+                        exitEditMode()
+                        
+                        Task {
+                            await searchViewModel.deleteHistoryItem(for: ids)
+                        }
+                    } label: {
+                        Text(searchViewModel.deleteHistoryDialogTitle)
+                    }
                 }
             }
         }
