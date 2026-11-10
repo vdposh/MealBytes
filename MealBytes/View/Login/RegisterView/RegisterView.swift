@@ -57,7 +57,7 @@ struct RegisterView: View {
                     focus: $registerFocus,
                     focusCase: .confirmPassword,
                     placeholder: "Confirm Password",
-                    textContentType: .password,
+                    textContentType: .newPassword,
                     onSubmit: {
                         Task {
                             await registerViewModel.signUp()

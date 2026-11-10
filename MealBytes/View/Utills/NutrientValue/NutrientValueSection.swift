@@ -31,7 +31,7 @@ struct NutrientValueSection: View {
                 if isNutrientTotals {
                     Rectangle()
                         .frame(height: 4)
-                        .foregroundStyle(Color(.systemGray3))
+                        .foregroundStyle(Color(.separator))
                 }
             }
             .listRowSeparator(

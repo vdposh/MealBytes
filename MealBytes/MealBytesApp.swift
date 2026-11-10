@@ -58,6 +58,8 @@ struct MealBytesApp: App {
             .preferredColorScheme(themeManager.appliedColorScheme)
             .onChange(of: scenePhase) {
                 if scenePhase == .active {
+                    mainViewModel.refreshDay()
+                    
                     Task {
                         await loginViewModel.loadLoginData()
                         

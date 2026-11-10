@@ -29,6 +29,7 @@ protocol MainViewModelProtocol {
         animated: Bool
     )
     func setSectionExpanded(for mealType: MealType, to isExpanded: Bool)
+    func refreshDay()
     func resetMainState()
 }
 
@@ -59,6 +60,7 @@ final class MainViewModel {
     var showClearMealTypeAlert: Bool = false
     var isExpanded: Bool = false
     var isChangingDate: Bool = false
+    var isTodaySelected: Bool = true
     
     @ObservationIgnored let calendar = Calendar.current
     
@@ -610,13 +612,15 @@ final class MainViewModel {
             date = newDate
         }
         
+        refreshDay()
+        
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
             self.isChangingDate = false
         }
     }
     
-    var isTodaySelected: Bool {
-        calendar.isDate(date, inSameDayAs: Date())
+    func refreshDay() {
+        isTodaySelected = calendar.isDateInToday(date)
     }
     
     // MARK: - Expand and Close sections
