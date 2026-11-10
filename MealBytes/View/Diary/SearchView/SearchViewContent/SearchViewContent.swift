@@ -77,7 +77,6 @@ struct SearchViewContent: View {
             historySection
             resultsSection
         }
-        .animation(nil, value: searchViewModel.selectedSegment)
         .animation(nil, value: searchViewModel.query.isEmpty)
         .scrollDismissesKeyboard(.immediately)
         .overlay {
@@ -85,7 +84,7 @@ struct SearchViewContent: View {
                 isVisible: $searchViewModel.isFoodAddedAlertVisible
             )
             .animation(
-                .bouncy(duration: 0.3),
+                .snappy(duration: 0.3),
                 value: searchViewModel.isFoodAddedAlertVisible
             )
         }

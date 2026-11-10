@@ -1202,10 +1202,8 @@ final class SearchViewModel {
     func selectSegment(_ segment: ListSegment) {
         guard selectedSegment != segment else { return }
         
-        withAnimation {
-            selectedSegment = segment
-            refreshSelectAllState()
-        }
+        selectedSegment = segment
+        refreshSelectAllState()
         
         Task {
             do {
@@ -1289,6 +1287,12 @@ final class SearchViewModel {
         }
     }
     
+    var shouldShowSegmentPicker: Bool {
+        query.isEmpty &&
+        !isAddingLoading &&
+        (!favoriteFoods.isEmpty || !historyFoods.isEmpty)
+    }
+    
     // MARK: - Error
     enum SearchContentState: Equatable {
         case loading
@@ -1311,11 +1315,12 @@ final class SearchViewModel {
             
             isAlertInProgress = true
             
-            try? await Task.sleep(for: .seconds(0.25))
+            try? await Task.sleep(for: .seconds(0.3))
             
             isFoodAddedAlertVisible = true
             
             try? await Task.sleep(for: .seconds(1.5))
+            
             isFoodAddedAlertVisible = false
             
             try? await Task.sleep(for: .seconds(0.3))

@@ -66,7 +66,7 @@ struct PasswordView: View {
                     focus: $passwordFocus,
                     focusCase: .confirmPassword,
                     placeholder: "Confirm New Password",
-                    textContentType: .password,
+                    textContentType: .newPassword,
                     onSubmit: {
                         Task {
                             await passwordViewModel.changePassword()

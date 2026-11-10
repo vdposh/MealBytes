@@ -17,51 +17,44 @@ struct SearchView: View {
     }
     
     var body: some View {
-        searchViewContent
-            .environment(\.editMode, $editModeState)
-            .navigationTitle(searchViewModel.selectedMealType.rawValue)
-            .navigationSubtitle(searchViewModel.navigationSubtitleText)
-            .toolbarTitleDisplayMode(.inline)
-            .toolbar {
-                searchViewToolbar
-            }
-            .safeAreaBar(edge: .top) {
-                segmentPickerView
-            }
-            .scrollEdgeEffectStyle(.soft, for: .top)
-            .scrollEdgeEffectHidden(for: .bottom)
-            .onChange(of: editModeState) {
-                withAnimation {
-                    searchViewModel.isEditingActive = editModeState.isEditing
-                }
-            }
-            .onChange(of: searchViewModel.selectedItems) {
-                withAnimation {
-                    searchViewModel.refreshSelectAllState()
-                }
-            }
-            .alert(
-                searchViewModel.addErrorTitle,
-                isPresented: $searchViewModel.showAddErrorAlert
-            ) {
-            } message: {
-                Text(searchViewModel.addErrorMessage)
-            }
-    }
-    
-    @ViewBuilder
-    private var searchViewContent: some View {
-        let content = SearchViewContent(
+        SearchViewContent(
             editModeState: $editModeState,
             searchViewModel: searchViewModel,
             mealType: searchViewModel.selectedMealType
         )
-        
-        if searchViewModel.isAddingLoading {
-            content
-        } else {
-            content
-                .searchable(text: $searchViewModel.query)
+        .searchable(text: $searchViewModel.query)
+        .environment(\.editMode, $editModeState)
+        .navigationTitle(searchViewModel.selectedMealType.rawValue)
+        .navigationSubtitle(searchViewModel.navigationSubtitleText)
+        .toolbarTitleDisplayMode(.inline)
+        .toolbar {
+            searchViewToolbar
+        }
+        .toolbar(
+            searchViewModel.isAddingLoading ? .hidden : .visible,
+            for: .bottomBar
+        )
+        .safeAreaBar(edge: .top) {
+            segmentPickerView
+        }
+        .scrollEdgeEffectStyle(.soft, for: .top)
+        .scrollEdgeEffectHidden(for: .bottom)
+        .onChange(of: editModeState) {
+            withAnimation {
+                searchViewModel.isEditingActive = editModeState.isEditing
+            }
+        }
+        .onChange(of: searchViewModel.selectedItems) {
+            withAnimation {
+                searchViewModel.refreshSelectAllState()
+            }
+        }
+        .alert(
+            searchViewModel.addErrorTitle,
+            isPresented: $searchViewModel.showAddErrorAlert
+        ) {
+        } message: {
+            Text(searchViewModel.addErrorMessage)
         }
     }
     
@@ -133,20 +126,16 @@ struct SearchView: View {
         ToolbarItem(placement: .bottomBar) {
             if searchViewModel.isAllSelected {
                 Button("Deselect All") {
-                    withAnimation {
-                        searchViewModel.selectedItems.subtract(
-                            searchViewModel.currentSegmentFoodIds
-                        )
-                    }
+                    searchViewModel.selectedItems.subtract(
+                        searchViewModel.currentSegmentFoodIds
+                    )
                 }
                 .fontWeight(.medium)
             } else {
                 Button("Select All") {
-                    withAnimation {
-                        searchViewModel.selectedItems.formUnion(
-                            searchViewModel.currentSegmentFoodIds
-                        )
-                    }
+                    searchViewModel.selectedItems.formUnion(
+                        searchViewModel.currentSegmentFoodIds
+                    )
                 }
                 .fontWeight(.medium)
             }
@@ -327,12 +316,9 @@ struct SearchView: View {
     // MARK: - Segment Picker
     @ViewBuilder
     private var segmentPickerView: some View {
-        if searchViewModel.query.isEmpty &&
-            !searchViewModel.isAddingLoading &&
-            (!searchViewModel.favoriteFoods.isEmpty ||
-             !searchViewModel.historyFoods.isEmpty) {
+        if searchViewModel.shouldShowSegmentPicker {
             Picker(
-                "Section",
+                "Sections",
                 selection: Binding(
                     get: { searchViewModel.selectedSegment },
                     set: { searchViewModel.selectSegment($0) }
@@ -343,6 +329,7 @@ struct SearchView: View {
                 }
             }
             .pickerStyle(.segmented)
+            .transition(.identity)
             .padding(.horizontal)
             .padding(.top, 6)
             .padding(.bottom, 3)
