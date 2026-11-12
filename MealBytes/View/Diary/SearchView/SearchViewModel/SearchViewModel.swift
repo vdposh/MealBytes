@@ -27,13 +27,14 @@ protocol SearchViewModelProtocol {
     func addToHistory(_ food: Food, for mealType: MealType) async
     func isBookmarkedSearchView(_ food: Food) -> Bool
     func isBookmarked(_ food: Food, for mealType: MealType) -> Bool
-    func triggerFoodAlert()
+    func triggerFoodAlert(delay: Bool)
     func resetSearchView()
 }
 
 @Observable
 final class SearchViewModel {
     var foods: [Food] = []
+    var pendingMealItems: [MealItem] = []
     var favoriteFoods: [Food] = []
     var historyFoods: [Food] = []
     var bookmarkedFoods: Set<Int> = []
@@ -53,6 +54,7 @@ final class SearchViewModel {
     }
     var isLoading: Bool = false
     var isAddingLoading: Bool = false
+    var isSingleAddingLoading: Bool = false
     var showMealType: Bool = false
     var showRemoveBookmarksDialog: Bool = false
     var showRemoveHistoryDialog = false
@@ -303,6 +305,7 @@ final class SearchViewModel {
         selectedFood = nil
         isEditingActive = false
         isAddingLoading = false
+        isSingleAddingLoading = false
         isFoodAddedAlertVisible = false
         isAlertInProgress = false
     }
@@ -842,21 +845,22 @@ final class SearchViewModel {
         let removedFoodsCopy = removedFoods
         
         await MainActor.run {
-            for removedFood in removedFoodsCopy
-                    where !bookmarkedFoods.contains(removedFood.searchFoodId) {
-                removeMetadataIfNotInHistory(
-                    for: removedFood,
-                    mealType: mealType
-                )
-            }
-            
-            if selectedMealType == mealType {
-                historyFoods = finalHistory.filter {
-                    !bookmarkedFoods.contains($0.searchFoodId)
+            withAnimation {
+                for removedFood in removedFoodsCopy
+                        where !bookmarkedFoods
+                    .contains(removedFood.searchFoodId) {
+                        removeMetadataIfNotInHistory(
+                            for: removedFood,
+                            mealType: mealType
+                        )
+                    }
+                
+                if selectedMealType == mealType {
+                    historyFoods = finalHistory.filter {
+                        !bookmarkedFoods.contains($0.searchFoodId)
+                    }
                 }
             }
-            
-            displaySearchViewData(for: mealType)
         }
         
         do {
@@ -956,7 +960,8 @@ final class SearchViewModel {
     func addMealItemsBatch(
         for foods: [Food],
         to mealType: MealType,
-        on date: Date
+        on date: Date,
+        singleAdd: Bool = false
     ) async -> Bool {
         guard !foods.isEmpty else { return false }
         
@@ -1023,6 +1028,7 @@ final class SearchViewModel {
             } catch {
                 await MainActor.run {
                     isAddingLoading = false
+                    isSingleAddingLoading = false
                     
                     switch error {
                     case let appError as AppError:
@@ -1044,13 +1050,19 @@ final class SearchViewModel {
         let finalItems = itemsToSave
         let finalMetadata = metadataToSave
         
-        await MainActor.run {
-            for item in finalItems {
-                mainViewModel.addMealItemMainView(
-                    item,
-                    to: mealType,
-                    for: date
-                )
+        if singleAdd {
+            await MainActor.run {
+                pendingMealItems.append(contentsOf: finalItems)
+            }
+        } else {
+            await MainActor.run {
+                for item in finalItems {
+                    mainViewModel.addMealItemMainView(
+                        item,
+                        to: mealType,
+                        for: date
+                    )
+                }
             }
         }
         
@@ -1078,6 +1090,7 @@ final class SearchViewModel {
             
             await MainActor.run {
                 isAddingLoading = false
+                isSingleAddingLoading = false
                 
                 switch error {
                 case let appError as AppError:
@@ -1095,6 +1108,18 @@ final class SearchViewModel {
         }
         
         return true
+    }
+    
+    func addMealItemToMainView() {
+        guard let item = pendingMealItems.last else { return }
+        
+        mainViewModel.addMealItemMainView(
+            item,
+            to: item.mealType,
+            for: item.date
+        )
+        
+        pendingMealItems.removeAll()
     }
     
     // MARK: - Batch Helpers
@@ -1305,26 +1330,36 @@ final class SearchViewModel {
     }
     
     // MARK: - Alert
-    func triggerFoodAlert() {
+    func triggerFoodAlert(delay: Bool) {
         Task { @MainActor in
             guard !isAlertInProgress else {
                 try? await Task.sleep(for: .seconds(0.3))
-                triggerFoodAlert()
+                triggerFoodAlert(delay: delay)
                 return
             }
             
-            isAlertInProgress = true
+            withAnimation(.snappy(duration: 0.3)) {
+                isAlertInProgress = true
+            }
             
-            try? await Task.sleep(for: .seconds(0.3))
+            try? await Task.sleep(for: .seconds(delay ? 0.3 : 0))
             
-            isFoodAddedAlertVisible = true
+            withAnimation(.snappy(duration: 0.3)) {
+                isFoodAddedAlertVisible = true
+                isSingleAddingLoading = false
+            }
             
             try? await Task.sleep(for: .seconds(1.5))
             
-            isFoodAddedAlertVisible = false
+            withAnimation(.snappy(duration: 0.3)) {
+                isFoodAddedAlertVisible = false
+            }
             
             try? await Task.sleep(for: .seconds(0.3))
-            isAlertInProgress = false
+            
+            withAnimation(.snappy(duration: 0.3)) {
+                isAlertInProgress = false
+            }
         }
     }
     
@@ -1335,6 +1370,12 @@ final class SearchViewModel {
     
     var filteredHistory: [Food] {
         filteredByQuery(historyFoods)
+    }
+    
+    var selectedHistoryFoods: [Food] {
+        historyFoods.filter {
+            selectedItems.contains($0.searchFoodId)
+        }
     }
     
     var filteredResults: [Food] {
@@ -1356,6 +1397,43 @@ final class SearchViewModel {
     // MARK: - UI Helper
     var energyUnit: EnergyUnit {
         mainViewModel.energyUnit
+    }
+    
+    var shouldShowHistorySection: Bool {
+        (selectedSegment == .recent || !debouncedQuery.isEmpty)
+        && !filteredHistory.isEmpty
+    }
+    
+    var shouldShowBookmarksSection: Bool {
+        (selectedSegment == .bookmarks || !debouncedQuery.isEmpty)
+        && !filteredBookmarks.isEmpty
+    }
+    
+    var isResultsDisabled: Bool {
+        showRemoveBookmarksDialog ||
+        showRemoveHistoryDialog ||
+        showAddErrorAlert
+    }
+    
+    func isDestructiveAdd(for food: Food) -> Bool {
+        guard historyFoods.first?.searchFoodId != food.searchFoodId else {
+            return false
+        }
+        
+        return !query.isEmpty || historyFoods.contains {
+            $0.searchFoodId == food.searchFoodId
+        }
+    }
+    
+    var canEnterEditMode: Bool {
+        guard !isAddingLoading else { return false }
+        
+        switch selectedSegment {
+        case .bookmarks:
+            return !favoriteFoods.isEmpty
+        case .recent:
+            return !historyFoods.isEmpty
+        }
     }
     
     var showPagination: Bool {

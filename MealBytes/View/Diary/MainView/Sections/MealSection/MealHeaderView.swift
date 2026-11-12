@@ -152,7 +152,7 @@ struct MealHeaderView: View {
                 )
             }
         )
-        .swipeActions(allowsFullSwipe: false) {
+        .swipeActions {
             FoodItemActions(
                 mealItem: item,
                 onDate: { mainViewModel.prepareDateMove(for: item) },

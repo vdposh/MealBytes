@@ -183,7 +183,7 @@ final class FoodViewModel {
             }
         }
         
-        searchViewModel.triggerFoodAlert()
+        searchViewModel.triggerFoodAlert(delay: true)
     }
     
     // MARK: - Update Food Item

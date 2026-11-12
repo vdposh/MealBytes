@@ -225,10 +225,7 @@ struct SearchView: View {
     @ViewBuilder
     private var recentBottomBar: some View {
         Button {
-            let ids = searchViewModel.selectedItems
-            let foodsToAdd = searchViewModel.historyFoods.filter {
-                ids.contains($0.searchFoodId)
-            }
+            let foodsToAdd = searchViewModel.selectedHistoryFoods
             
             exitEditMode()
             
@@ -268,22 +265,13 @@ struct SearchView: View {
     // MARK: - Viewing Buttons
     @ToolbarContentBuilder
     private var selectButton: some ToolbarContent {
-        if canEnterEditMode && !searchViewModel.isAddingLoading {
+        if searchViewModel.canEnterEditMode {
             ToolbarItem {
                 Button("Select") {
                     enterEditMode()
                 }
                 .fontWeight(.medium)
             }
-        }
-    }
-    
-    private var canEnterEditMode: Bool {
-        switch searchViewModel.selectedSegment {
-        case .bookmarks:
-            return !searchViewModel.favoriteFoods.isEmpty
-        case .recent:
-            return !searchViewModel.historyFoods.isEmpty
         }
     }
     

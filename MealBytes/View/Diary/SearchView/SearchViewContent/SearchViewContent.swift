@@ -80,31 +80,25 @@ struct SearchViewContent: View {
         .animation(nil, value: searchViewModel.query.isEmpty)
         .scrollDismissesKeyboard(.immediately)
         .overlay {
-            FoodAddedAlertView(
-                isVisible: $searchViewModel.isFoodAddedAlertVisible
-            )
-            .animation(
-                .snappy(duration: 0.3),
-                value: searchViewModel.isFoodAddedAlertVisible
-            )
+            if searchViewModel.isSingleAddingLoading ||
+                searchViewModel.isFoodAddedAlertVisible {
+                FoodAddedAlertView(
+                    isLoading: searchViewModel.isSingleAddingLoading
+                )
+            }
         }
-        .disabled(
-            searchViewModel.showRemoveBookmarksDialog ||
-            searchViewModel.showRemoveHistoryDialog ||
-            searchViewModel.showAddErrorAlert
-        )
+        .disabled(searchViewModel.isResultsDisabled)
     }
     
     // MARK: - Bookmarks Section
     @ViewBuilder
     private var bookmarksSection: some View {
-        let showBookmarks = searchViewModel.selectedSegment == .bookmarks ||
-        !searchViewModel.debouncedQuery.isEmpty
-        let items = searchViewModel.filteredBookmarks
-        
-        if showBookmarks && !items.isEmpty {
+        if searchViewModel.shouldShowBookmarksSection {
             Section {
-                ForEach(items, id: \.searchFoodId) { food in
+                ForEach(
+                    searchViewModel.filteredBookmarks,
+                    id: \.searchFoodId
+                ) { food in
                     foodRow(for: food)
                         .moveDisabled(!editModeState.isEditing)
                 }
@@ -112,7 +106,7 @@ struct SearchViewContent: View {
                     searchViewModel.moveBookmarks(
                         from: indices,
                         to: newOffset,
-                        in: items
+                        in: searchViewModel.filteredBookmarks
                     )
                 }
             } header: {
@@ -124,13 +118,12 @@ struct SearchViewContent: View {
     // MARK: - History Section
     @ViewBuilder
     private var historySection: some View {
-        let showHistory = searchViewModel.selectedSegment == .recent ||
-        !searchViewModel.debouncedQuery.isEmpty
-        let items = searchViewModel.filteredHistory
-        
-        if showHistory && !items.isEmpty {
+        if searchViewModel.shouldShowHistorySection {
             Section {
-                ForEach(items, id: \.searchFoodId) { food in
+                ForEach(
+                    searchViewModel.filteredHistory,
+                    id: \.searchFoodId
+                ) { food in
                     foodRow(for: food)
                 }
             } header: {
@@ -177,99 +170,25 @@ struct SearchViewContent: View {
                 showChevron: !editModeState.isEditing
             )
         }
-        .swipeActions(allowsFullSwipe: false) {
-            historyDeleteAction(for: food)
-            bookmarkAction(for: food)
-            moveToMealTypeAction(for: food)
-        }
-        .contextMenu {
-            if searchViewModel.selectedSegment == .bookmarks {
-                moveToMealTypeAction(for: food, isContextMenu: true)
-                Divider()
-                bookmarkAction(for: food, isContextMenu: true)
-            } else {
-                bookmarkAction(for: food, isContextMenu: true)
-                Divider()
-                historyDeleteAction(for: food, isContextMenu: true)
-            }
-        }
-    }
-    
-    // MARK: - Swipe Actions and Context Menu
-    @ViewBuilder
-    private func historyDeleteAction(
-        for food: Food,
-        isContextMenu: Bool = false
-    ) -> some View {
-        if searchViewModel.selectedSegment == .recent &&
-            searchViewModel.debouncedQuery.isEmpty {
-            Button(role: .destructive) {
-                Task {
-                    await searchViewModel
-                        .deleteHistoryItem(for: [food.searchFoodId])
-                }
-            }
-            .labelStyle(.titleAndIcon)
-        }
-    }
-    
-    private func bookmarkAction(
-        for food: Food,
-        isContextMenu: Bool = false
-    ) -> some View {
-        let isBookmarked = searchViewModel.isBookmarkedSearchView(food)
-        
-        return Button(
-            role: isContextMenu ? (
-                isBookmarked ? .destructive : nil
-            ) : .destructive
-        ) {
-            Task {
-                await searchViewModel
-                    .toggleBookmarkSearchView(
-                        for: food,
-                        mealType: searchViewModel.selectedMealType
-                    )
-            }
-        } label: {
-            Label(
-                isBookmarked ? "Unbookmark" : "Bookmark",
-                systemImage: isBookmarked ? "bookmark.slash" : "bookmark"
+        .swipeActions {
+            FoodSearchActions(
+                searchViewModel: searchViewModel,
+                food: food
             )
         }
-        .tint(isContextMenu ? nil : (isBookmarked ? nil : .yellow))
-    }
-    
-    @ViewBuilder
-    private func moveToMealTypeAction(
-        for food: Food,
-        isContextMenu: Bool = false
-    ) -> some View {
-        if searchViewModel.selectedSegment == .bookmarks &&
-            searchViewModel.debouncedQuery.isEmpty {
-            Menu {
-                Picker(
-                    searchViewModel.moveToMenuTitle,
-                    selection: Binding(
-                        get: { searchViewModel.selectedMealType },
-                        set: { newMealType in
-                            Task {
-                                await searchViewModel.transferBookmarks(
-                                    for: [food],
-                                    to: newMealType
-                                )
-                            }
-                        }
-                    )
-                ) {
-                    ForEach(MealType.allCases, id: \.self) { meal in
-                        Text(meal.rawValue).tag(meal)
-                    }
-                }
-            } label: {
-                Label("Meal Type", systemImage: "fork.knife")
-            }
-            .tint(isContextMenu ? nil : .orange)
+        .swipeActions(edge: .leading, allowsFullSwipe: false) {
+            FoodSearchActions(
+                searchViewModel: searchViewModel,
+                food: food,
+                isLeading: true
+            )
+        }
+        .contextMenu {
+            FoodSearchActions(
+                searchViewModel: searchViewModel,
+                food: food,
+                isContextMenu: true
+            )
         }
     }
     

@@ -22,8 +22,6 @@ struct FoodItemActions: View {
             deleteButton
         } else {
             deleteButton
-            moveButton
-            dateButton
         }
     }
     
@@ -31,7 +29,6 @@ struct FoodItemActions: View {
         Button(action: onDate) {
             Label("Date", systemImage: "calendar")
         }
-        .tint(isContextMenu ? nil : .indigo)
     }
     
     private var moveButton: some View {
@@ -50,7 +47,6 @@ struct FoodItemActions: View {
         } label: {
             Label("Meal Type", systemImage: "fork.knife")
         }
-        .tint(isContextMenu ? nil : .orange)
     }
     
     private var deleteButton: some View {
