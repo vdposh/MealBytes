@@ -52,27 +52,12 @@ struct FoodSearchActions: View {
             ? .destructive
             : nil
         ) {
-            Task {
-                await MainActor.run {
-                    withAnimation(.snappy(duration: 0.3)) {
-                        searchViewModel.isSingleAddingLoading = true
-                    }
-                }
-                
-                try? await Task.sleep(for: .seconds(0.3))
-                
-                let success = await searchViewModel.addMealItemsBatch(
-                    for: [food],
-                    to: searchViewModel.selectedMealType,
-                    on: searchViewModel.mainViewModel.date,
-                    singleAdd: true
-                )
-                
-                if success {
-                    searchViewModel.triggerFoodAlert(delay: false)
-                    searchViewModel.addMealItemToMainView()
-                }
-            }
+            searchViewModel.startAddMealItems(
+                for: [food],
+                on: searchViewModel.mainViewModel.date,
+                singleAdd: true,
+                onSuccess: {}
+            )
         } label: {
             Label("Add", systemImage: "plus")
         }

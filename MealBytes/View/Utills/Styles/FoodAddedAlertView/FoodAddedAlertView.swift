@@ -16,19 +16,20 @@ struct FoodAddedAlertView: View {
                 ProgressView()
             } else {
                 Image(systemName: "text.badge.plus")
+                    .transition(.blurReplace)
                 
                 Text("Added to Diary")
                     .fontWeight(.medium)
                     .font(.subheadline)
+                    .transition(.blurReplace)
             }
         }
-        
         .foregroundStyle(.secondary)
         .padding(.vertical, 14)
         .padding(.horizontal, 16)
         .background(.regularMaterial)
         .glassEffect(.clear)
-        .clipShape(.capsule)
+        .clipShape(isLoading ? AnyShape(.circle) : AnyShape(.capsule))
         .containerRelativeFrame(.vertical) { height, _ in
             height * 0.3
         }

@@ -28,6 +28,7 @@ protocol SearchViewModelProtocol {
     func isBookmarkedSearchView(_ food: Food) -> Bool
     func isBookmarked(_ food: Food, for mealType: MealType) -> Bool
     func triggerFoodAlert(delay: Bool)
+    func cancelAddMealItems()
     func resetSearchView()
 }
 
@@ -88,6 +89,7 @@ final class SearchViewModel {
     
     @ObservationIgnored private var currentSearchTask: Task<Void, Never>?
     @ObservationIgnored private var debounceSearchTask: Task<Void, Never>?
+    @ObservationIgnored private var addMealItemsTask: Task<Void, Never>?
     
     init(mainViewModel: MainViewModelProtocol) {
         self.mainViewModel = mainViewModel
@@ -1026,6 +1028,14 @@ final class SearchViewModel {
                     )
                 )
             } catch {
+                if Task.isCancelled {
+                    await MainActor.run {
+                        isAddingLoading = false
+                        isSingleAddingLoading = false
+                    }
+                    return false
+                }
+                
                 await MainActor.run {
                     isAddingLoading = false
                     isSingleAddingLoading = false
@@ -1035,9 +1045,8 @@ final class SearchViewModel {
                         addError = appError
                         addErrorMessage = appError.errorDescription
                     default:
-                        addError = .networkRefresh
-                        addErrorMessage = AppError
-                            .networkRefresh.errorDescription
+                        addError = .network
+                        addErrorMessage = AppError.network.errorDescription
                     }
                     
                     showAddErrorAlert = true
@@ -1084,10 +1093,6 @@ final class SearchViewModel {
             
             await addHistoryBatch(foods, for: mealType)
         } catch {
-            Logger.search.error(
-                "addMealItemsBatch save failed: \(error.localizedDescription)"
-            )
-            
             await MainActor.run {
                 isAddingLoading = false
                 isSingleAddingLoading = false
@@ -1097,8 +1102,8 @@ final class SearchViewModel {
                     addError = appError
                     addErrorMessage = appError.errorDescription
                 default:
-                    addError = .networkRefresh
-                    addErrorMessage = AppError.networkRefresh.errorDescription
+                    addError = .network
+                    addErrorMessage = AppError.network.errorDescription
                 }
                 
                 showAddErrorAlert = true
@@ -1110,6 +1115,43 @@ final class SearchViewModel {
         return true
     }
     
+    func startAddMealItems(
+        for foods: [Food],
+        on date: Date,
+        singleAdd: Bool,
+        onSuccess: @escaping () -> Void
+    ) {
+        addMealItemsTask?.cancel()
+        
+        addMealItemsTask = Task {
+            if singleAdd {
+                await MainActor.run {
+                    isSingleAddingLoading = true
+                }
+                
+                try? await Task.sleep(for: .seconds(0.3))
+            }
+            
+            let success = await addMealItemsBatch(
+                for: foods,
+                to: selectedMealType,
+                on: date,
+                singleAdd: singleAdd
+            )
+            
+            if success {
+                if singleAdd {
+                    triggerFoodAlert(delay: false)
+                    addMealItemToMainView()
+                }
+                
+                await MainActor.run {
+                    onSuccess()
+                }
+            }
+        }
+    }
+    
     func addMealItemToMainView() {
         guard let item = pendingMealItems.last else { return }
         
@@ -1119,6 +1161,15 @@ final class SearchViewModel {
             for: item.date
         )
         
+        pendingMealItems.removeAll()
+    }
+    
+    func cancelAddMealItems() {
+        addMealItemsTask?.cancel()
+        addMealItemsTask = nil
+        
+        isSingleAddingLoading = false
+        isAddingLoading = false
         pendingMealItems.removeAll()
     }
     
@@ -1146,7 +1197,7 @@ final class SearchViewModel {
             mealType: mealType
         )
     }
-
+    
     private func makeFoodMetadata(
         from food: Food,
         serving: Serving,
@@ -1178,7 +1229,7 @@ final class SearchViewModel {
             nutrients: nutrients
         )
     }
-
+    
     private func storageNutrients(
         for serving: Serving,
         amount: Double
@@ -1194,7 +1245,7 @@ final class SearchViewModel {
                 : scaled
             }
     }
-
+    
     private func adjustedMacros(
         from nutrients: [NutrientType: Double]
     ) -> (calories: Double, fat: Double, carbs: Double, protein: Double) {
@@ -1342,7 +1393,9 @@ final class SearchViewModel {
                 isAlertInProgress = true
             }
             
-            try? await Task.sleep(for: .seconds(delay ? 0.3 : 0))
+            if delay {
+                try? await Task.sleep(for: .seconds(0.3))
+            }
             
             withAnimation(.snappy(duration: 0.3)) {
                 isFoodAddedAlertVisible = true

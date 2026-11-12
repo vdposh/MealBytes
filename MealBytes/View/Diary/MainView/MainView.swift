@@ -15,7 +15,6 @@ struct MainView: View {
             .navigationTitle("Diary")
             .navigationSubtitle(mainViewModel.date.formattedWeekdayDate())
             .toolbarTitleDisplayMode(.inlineLarge)
-            .safeAreaPadding(.top)
             .toolbar {
                 mainViewToolbar
             }
@@ -51,7 +50,9 @@ struct MainView: View {
                 GoalsView(goalsViewModel: mainViewModel.goalsViewModel)
             }
         }
-        .sheet(item: $mainViewModel.selectedMealType) { _ in
+        .sheet(item: $mainViewModel.selectedMealType, onDismiss: {
+            mainViewModel.searchViewModel.cancelAddMealItems()
+        }) { _ in
             if let searchViewModel = mainViewModel
                 .searchViewModel as? SearchViewModel {
                 NavigationStack {

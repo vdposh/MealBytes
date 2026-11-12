@@ -89,17 +89,14 @@ struct SearchView: View {
                 
                 exitEditMode(isAdding: true)
                 
-                Task {
-                    let success = await searchViewModel.addMealItemsBatch(
-                        for: foodsToAdd,
-                        to: searchViewModel.selectedMealType,
-                        on: searchViewModel.mainViewModel.date
-                    )
-                    
-                    if success {
+                searchViewModel.startAddMealItems(
+                    for: foodsToAdd,
+                    on: searchViewModel.mainViewModel.date,
+                    singleAdd: false,
+                    onSuccess: {
                         dismiss()
                     }
-                }
+                )
             } label: {
                 Text("Add")
                     .fontWeight(.medium)
