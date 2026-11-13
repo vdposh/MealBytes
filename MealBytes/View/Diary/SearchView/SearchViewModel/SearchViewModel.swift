@@ -53,6 +53,7 @@ final class SearchViewModel {
             handleQueryChange()
         }
     }
+    var isSearchActive: Bool = false
     var isLoading: Bool = false
     var isAddingLoading: Bool = false
     var isSingleAddingLoading: Bool = false

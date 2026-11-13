@@ -19,6 +19,7 @@ struct MainView: View {
                 mainViewToolbar
             }
             .toolbarRole(.browser)
+            .safeAreaPadding(.top)
             .scrollEdgeEffectStyle(.soft, for: .top)
             .scrollEdgeEffectHidden(for: .bottom)
             .alert(
@@ -58,6 +59,7 @@ struct MainView: View {
                 NavigationStack {
                     SearchView(searchViewModel: searchViewModel)
                 }
+                .interactiveDismissDisabled(searchViewModel.isSearchActive)
             }
         }
         .sheet(item: $mainViewModel.selectedFoodItem) { mealItem in

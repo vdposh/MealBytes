@@ -12,17 +12,16 @@ struct SearchView: View {
     @Environment(\.dismiss) private var dismiss
     @Bindable var searchViewModel: SearchViewModel
     
-    init(searchViewModel: SearchViewModel) {
-        self.searchViewModel = searchViewModel
-    }
-    
     var body: some View {
         SearchViewContent(
             editModeState: $editModeState,
             searchViewModel: searchViewModel,
             mealType: searchViewModel.selectedMealType
         )
-        .searchable(text: $searchViewModel.query)
+        .searchable(
+            text: $searchViewModel.query,
+            isPresented: $searchViewModel.isSearchActive
+        )
         .environment(\.editMode, $editModeState)
         .navigationTitle(searchViewModel.selectedMealType.rawValue)
         .navigationSubtitle(searchViewModel.navigationSubtitleText)
