@@ -203,6 +203,19 @@ final class SearchViewModel {
         debouncedQuery = ""
     }
     
+    var shouldShowCancelButton: Bool {
+        isSearchActive || !query.isEmpty
+    }
+    
+    var shouldShowSearchBar: Bool {
+        !isAddingLoading && !isEditingActive
+    }
+    
+    func resetSearchState() {
+        query = ""
+        isSearchActive = false
+    }
+    
     // MARK: - Load SearchView Data
     func loadSearchViewData() async {
         async let segmentTask: () = loadSelectedSegment()
@@ -303,6 +316,9 @@ final class SearchViewModel {
     }
     
     func resetSearchView() {
+        addMealItemsTask?.cancel()
+        addMealItemsTask = nil
+        
         query = ""
         selectedItems.removeAll()
         selectedFood = nil
@@ -311,6 +327,11 @@ final class SearchViewModel {
         isSingleAddingLoading = false
         isFoodAddedAlertVisible = false
         isAlertInProgress = false
+        isSearchActive = false
+        pendingMealItems.removeAll()
+        showAddErrorAlert = false
+        addError = nil
+        addErrorMessage = ""
     }
     
     // MARK: - Display SearchView Data
@@ -1467,6 +1488,10 @@ final class SearchViewModel {
         showRemoveBookmarksDialog ||
         showRemoveHistoryDialog ||
         showAddErrorAlert
+    }
+    
+    var shouldHideToolBar: Bool {
+        isAddingLoading && isEditingActive
     }
     
     func isDestructiveAdd(for food: Food) -> Bool {

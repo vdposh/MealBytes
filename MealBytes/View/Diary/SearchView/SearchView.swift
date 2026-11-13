@@ -9,7 +9,9 @@ import SwiftUI
 
 struct SearchView: View {
     @State private var editModeState: EditMode = .inactive
+    @FocusState private var isSearchFocused: Bool
     @Environment(\.dismiss) private var dismiss
+    
     @Bindable var searchViewModel: SearchViewModel
     
     var body: some View {
@@ -17,10 +19,6 @@ struct SearchView: View {
             editModeState: $editModeState,
             searchViewModel: searchViewModel,
             mealType: searchViewModel.selectedMealType
-        )
-        .searchable(
-            text: $searchViewModel.query,
-            isPresented: $searchViewModel.isSearchActive
         )
         .environment(\.editMode, $editModeState)
         .navigationTitle(searchViewModel.selectedMealType.rawValue)
@@ -30,11 +28,23 @@ struct SearchView: View {
             searchViewToolbar
         }
         .toolbar(
-            searchViewModel.isAddingLoading ? .hidden : .visible,
+            searchViewModel.shouldHideToolBar ? .hidden : .visible,
             for: .bottomBar
         )
         .safeAreaBar(edge: .top) {
             segmentPickerView
+        }
+        .safeAreaInset(edge: .bottom) {
+            BottomSearchBar(
+                query: $searchViewModel.query,
+                isSearchActive: $searchViewModel.isSearchActive,
+                isFocused: $isSearchFocused,
+                isVisible: searchViewModel.shouldShowSearchBar,
+                showCancelButton: searchViewModel.shouldShowCancelButton,
+                onCancel: {
+                    searchViewModel.resetSearchState()
+                }
+            )
         }
         .scrollEdgeEffectStyle(.soft, for: .top)
         .scrollEdgeEffectHidden(for: .bottom)
@@ -46,6 +56,11 @@ struct SearchView: View {
         .onChange(of: searchViewModel.selectedItems) {
             withAnimation {
                 searchViewModel.refreshSelectAllState()
+            }
+        }
+        .onChange(of: searchViewModel.selectedFood) {
+            if searchViewModel.selectedFood != nil {
+                isSearchFocused = false
             }
         }
         .alert(
@@ -68,8 +83,6 @@ struct SearchView: View {
         } else {
             selectButton
             closeButton
-            
-            DefaultToolbarItem(kind: .search, placement: .bottomBar)
             
             if !searchViewModel.isAddingLoading {
                 ToolbarTitleMenu {
