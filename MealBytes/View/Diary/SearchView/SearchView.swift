@@ -9,9 +9,7 @@ import SwiftUI
 
 struct SearchView: View {
     @State private var editModeState: EditMode = .inactive
-    @FocusState private var isSearchFocused: Bool
     @Environment(\.dismiss) private var dismiss
-    
     @Bindable var searchViewModel: SearchViewModel
     
     var body: some View {
@@ -20,6 +18,11 @@ struct SearchView: View {
             searchViewModel: searchViewModel,
             mealType: searchViewModel.selectedMealType
         )
+        .searchable(
+            text: $searchViewModel.query,
+            isPresented: $searchViewModel.isSearchActive
+        )
+        .searchPresentationToolbarBehavior(.avoidHidingContent)
         .environment(\.editMode, $editModeState)
         .navigationTitle(searchViewModel.selectedMealType.rawValue)
         .navigationSubtitle(searchViewModel.navigationSubtitleText)
@@ -28,40 +31,24 @@ struct SearchView: View {
             searchViewToolbar
         }
         .toolbar(
-            searchViewModel.shouldHideToolBar ? .hidden : .visible,
+            searchViewModel.isAddingLoading ? .hidden : .visible,
             for: .bottomBar
         )
         .safeAreaBar(edge: .top) {
             segmentPickerView
         }
-        .safeAreaInset(edge: .bottom) {
-            BottomSearchBar(
-                query: $searchViewModel.query,
-                isSearchActive: $searchViewModel.isSearchActive,
-                isFocused: $isSearchFocused,
-                isVisible: searchViewModel.shouldShowSearchBar,
-                showCancelButton: searchViewModel.shouldShowCancelButton,
-                onCancel: {
-                    searchViewModel.resetSearchState()
-                }
-            )
-        }
         .scrollEdgeEffectStyle(.soft, for: .top)
         .scrollEdgeEffectHidden(for: .bottom)
         .onChange(of: editModeState) {
-            withAnimation {
-                searchViewModel.isEditingActive = editModeState.isEditing
-            }
+            searchViewModel.handleEditModeChange(editModeState.isEditing)
         }
         .onChange(of: searchViewModel.selectedItems) {
             withAnimation {
                 searchViewModel.refreshSelectAllState()
             }
         }
-        .onChange(of: searchViewModel.selectedFood) {
-            if searchViewModel.selectedFood != nil {
-                isSearchFocused = false
-            }
+        .onReceiveSearchBarHitbox {
+            searchViewModel.dismissEmptySearch()
         }
         .alert(
             searchViewModel.addErrorTitle,
@@ -83,6 +70,8 @@ struct SearchView: View {
         } else {
             selectButton
             closeButton
+            
+            DefaultToolbarItem(kind: .search, placement: .bottomBar)
             
             if !searchViewModel.isAddingLoading {
                 ToolbarTitleMenu {
@@ -200,7 +189,7 @@ struct SearchView: View {
             Image(systemName: "fork.knife")
         }
         .menuOrder(.fixed)
-        .transaction { $0.animation = nil }
+        //        .transaction { $0.animation = nil }
         .disabled(searchViewModel.selectedBookmarksCount == 0)
         
         Button {
@@ -208,7 +197,7 @@ struct SearchView: View {
         } label: {
             Image(systemName: "bookmark.slash")
         }
-        .transaction { $0.animation = nil }
+        //        .transaction { $0.animation = nil }
         .disabled(searchViewModel.selectedBookmarksCount == 0)
         .confirmationDialog(
             searchViewModel.removeDialogMessage,
@@ -244,13 +233,13 @@ struct SearchView: View {
         } label: {
             Image(systemName: "bookmark")
         }
-        .transaction { $0.animation = nil }
+        //        .transaction { $0.animation = nil }
         .disabled(searchViewModel.selectedHistoryCount == 0)
         
         Button(role: .destructive) {
             searchViewModel.showRemoveHistoryDialog = true
         }
-        .transaction { $0.animation = nil }
+        //        .transaction { $0.animation = nil }
         .disabled(searchViewModel.selectedHistoryCount == 0)
         .confirmationDialog(
             searchViewModel.deleteHistoryDialogMessage,

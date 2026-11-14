@@ -200,20 +200,8 @@ final class SearchViewModel {
         foods = favoriteFoods
         appError = nil
         isLoading = false
-        debouncedQuery = ""
-    }
-    
-    var shouldShowCancelButton: Bool {
-        isSearchActive || !query.isEmpty
-    }
-    
-    var shouldShowSearchBar: Bool {
-        !isAddingLoading && !isEditingActive
-    }
-    
-    func resetSearchState() {
-        query = ""
         isSearchActive = false
+        debouncedQuery = ""
     }
     
     // MARK: - Load SearchView Data
@@ -1189,7 +1177,6 @@ final class SearchViewModel {
     func cancelAddMealItems() {
         addMealItemsTask?.cancel()
         addMealItemsTask = nil
-        
         isSingleAddingLoading = false
         isAddingLoading = false
         pendingMealItems.removeAll()
@@ -1385,10 +1372,32 @@ final class SearchViewModel {
         }
     }
     
+    var shouldShowHistorySection: Bool {
+        (selectedSegment == .recent || !debouncedQuery.isEmpty)
+        && !filteredHistory.isEmpty
+    }
+    
+    var shouldShowBookmarksSection: Bool {
+        (selectedSegment == .bookmarks || !debouncedQuery.isEmpty)
+        && !filteredBookmarks.isEmpty
+    }
+    
+    var isResultsDisabled: Bool {
+        showRemoveBookmarksDialog ||
+        showRemoveHistoryDialog ||
+        showAddErrorAlert
+    }
+    
     var shouldShowSegmentPicker: Bool {
         query.isEmpty &&
         !isAddingLoading &&
         (!favoriteFoods.isEmpty || !historyFoods.isEmpty)
+    }
+    
+    func dismissEmptySearch() {
+        if query.isEmpty && isSearchActive {
+            isSearchActive = false
+        }
     }
     
     // MARK: - Error
@@ -1474,24 +1483,27 @@ final class SearchViewModel {
         mainViewModel.energyUnit
     }
     
-    var shouldShowHistorySection: Bool {
-        (selectedSegment == .recent || !debouncedQuery.isEmpty)
-        && !filteredHistory.isEmpty
+    func handleEditModeChange(_ isEditing: Bool) {
+        withAnimation {
+            isEditingActive = isEditing
+        }
+        
+        if query.isEmpty && isSearchActive {
+            isSearchActive = false
+        }
     }
     
-    var shouldShowBookmarksSection: Bool {
-        (selectedSegment == .bookmarks || !debouncedQuery.isEmpty)
-        && !filteredBookmarks.isEmpty
-    }
-    
-    var isResultsDisabled: Bool {
-        showRemoveBookmarksDialog ||
-        showRemoveHistoryDialog ||
-        showAddErrorAlert
-    }
-    
-    var shouldHideToolBar: Bool {
-        isAddingLoading && isEditingActive
+    var bookmarksMoveAction: ((IndexSet, Int) -> Void)? {
+        guard !isSearchActive else { return nil }
+        
+        return { [weak self] indices, newOffset in
+            guard let self else { return }
+            self.moveBookmarks(
+                from: indices,
+                to: newOffset,
+                in: self.filteredBookmarks
+            )
+        }
     }
     
     func isDestructiveAdd(for food: Food) -> Bool {

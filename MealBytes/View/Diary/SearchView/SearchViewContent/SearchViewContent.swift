@@ -54,9 +54,7 @@ struct SearchViewContent: View {
             contentUnavailableView(for: .noEntries, mealType: mealType) {}
             
         case .emptyBookmarks:
-            contentUnavailableView(for: .noBookmarks, mealType: mealType) {
-                searchViewModel.performSearch(searchViewModel.query)
-            }
+            contentUnavailableView(for: .noBookmarks, mealType: mealType) {}
             
         case .emptyRecent:
             contentUnavailableView(for: .noRecent, mealType: mealType) {}
@@ -68,11 +66,7 @@ struct SearchViewContent: View {
     
     // MARK: - Results List
     private var resultsList: some View {
-        List(
-            selection: editModeState.isEditing
-            ? $searchViewModel.selectedItems
-            : .constant([])
-        ) {
+        List(selection: $searchViewModel.selectedItems) {
             bookmarksSection
             historySection
             resultsSection
@@ -102,13 +96,7 @@ struct SearchViewContent: View {
                     foodRow(for: food)
                         .moveDisabled(!editModeState.isEditing)
                 }
-                .onMove { indices, newOffset in
-                    searchViewModel.moveBookmarks(
-                        from: indices,
-                        to: newOffset,
-                        in: searchViewModel.filteredBookmarks
-                    )
-                }
+                .onMove(perform: searchViewModel.bookmarksMoveAction)
             } header: {
                 Text("Bookmarks")
             }
