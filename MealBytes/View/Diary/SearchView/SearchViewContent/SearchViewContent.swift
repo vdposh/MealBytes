@@ -66,12 +66,22 @@ struct SearchViewContent: View {
     
     // MARK: - Results List
     private var resultsList: some View {
-        List(selection: $searchViewModel.selectedItems) {
+        List(
+            selection: Binding(
+                get: { searchViewModel.selectedItems },
+                set: { newValue in
+                    withAnimation {
+                        searchViewModel.selectedItems = newValue
+                    }
+                }
+            )
+        ) {
             bookmarksSection
             historySection
             resultsSection
         }
         .animation(nil, value: searchViewModel.query.isEmpty)
+        .animation(nil, value: searchViewModel.selectedSegment)
         .scrollDismissesKeyboard(.immediately)
         .overlay {
             if searchViewModel.isSingleAddingLoading ||
@@ -115,7 +125,7 @@ struct SearchViewContent: View {
                     foodRow(for: food)
                 }
             } header: {
-                Text("Recent Logs")
+                Text("Recent")
             }
         }
     }

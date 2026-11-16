@@ -679,9 +679,9 @@ final class MainViewModel {
     }
     
     func navigateToSearch(for mealType: MealType) {
+        searchViewModel.resetSearchView()
         selectedMealType = mealType
         searchViewModel.displaySearchViewData(for: mealType)
-        searchViewModel.resetSearchView()
     }
     
     func filteredItems(for mealType: MealType) -> [MealItem] {

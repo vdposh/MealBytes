@@ -18,8 +18,6 @@ struct PasswordView: View {
             .toolbar {
                 passwordViewToolbar
             }
-            .scrollEdgeEffectStyle(.soft, for: .top)
-            .scrollEdgeEffectHidden(for: .bottom)
             .alert(
                 passwordViewModel.alertTitle,
                 isPresented: passwordAlertBinding

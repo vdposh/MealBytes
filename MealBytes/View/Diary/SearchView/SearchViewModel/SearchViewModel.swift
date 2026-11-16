@@ -58,8 +58,8 @@ final class SearchViewModel {
     var isAddingLoading: Bool = false
     var isSingleAddingLoading: Bool = false
     var showMealType: Bool = false
-    var showRemoveBookmarksDialog: Bool = false
-    var showRemoveHistoryDialog = false
+    var showRemoveBookmarksAlert: Bool = false
+    var showDeleteHistoryAlert = false
     var isEditingActive = false
     var isAllSelected: Bool = false
     var isMoving = false
@@ -200,7 +200,6 @@ final class SearchViewModel {
         foods = favoriteFoods
         appError = nil
         isLoading = false
-        isSearchActive = false
         debouncedQuery = ""
     }
     
@@ -304,19 +303,12 @@ final class SearchViewModel {
     }
     
     func resetSearchView() {
-        addMealItemsTask?.cancel()
-        addMealItemsTask = nil
-        
         query = ""
         selectedItems.removeAll()
         selectedFood = nil
         isEditingActive = false
-        isAddingLoading = false
-        isSingleAddingLoading = false
         isFoodAddedAlertVisible = false
         isAlertInProgress = false
-        isSearchActive = false
-        pendingMealItems.removeAll()
         showAddErrorAlert = false
         addError = nil
         addErrorMessage = ""
@@ -1287,8 +1279,10 @@ final class SearchViewModel {
     func selectSegment(_ segment: ListSegment) {
         guard selectedSegment != segment else { return }
         
-        selectedSegment = segment
-        refreshSelectAllState()
+        withAnimation {
+            selectedSegment = segment
+            refreshSelectAllState()
+        }
         
         Task {
             do {
@@ -1310,9 +1304,13 @@ final class SearchViewModel {
     }
     
     var currentSegmentFoodIds: Set<Food.ID> {
-        let sourceFoods = selectedSegment == .bookmarks
-        ? favoriteFoods
-        : historyFoods
+        let sourceFoods: [Food]
+        switch selectedSegment {
+        case .bookmarks: sourceFoods = favoriteFoods
+        case .recent: sourceFoods = historyFoods
+        case .all: sourceFoods = favoriteFoods + historyFoods
+        }
+        
         return Set(sourceFoods.map { $0.searchFoodId })
     }
     
@@ -1369,29 +1367,62 @@ final class SearchViewModel {
             return favoriteFoods.isEmpty ? .emptyBookmarks : .results
         case .recent:
             return historyFoods.isEmpty ? .emptyRecent : .results
+        case .all:
+            return .results
         }
     }
     
     var shouldShowHistorySection: Bool {
-        (selectedSegment == .recent || !debouncedQuery.isEmpty)
+        (
+            selectedSegment == .recent ||
+            selectedSegment == .all ||
+            !debouncedQuery.isEmpty
+        )
         && !filteredHistory.isEmpty
     }
-    
+
     var shouldShowBookmarksSection: Bool {
-        (selectedSegment == .bookmarks || !debouncedQuery.isEmpty)
+        (
+            selectedSegment == .bookmarks ||
+            selectedSegment == .all ||
+            !debouncedQuery.isEmpty
+        )
         && !filteredBookmarks.isEmpty
     }
     
     var isResultsDisabled: Bool {
-        showRemoveBookmarksDialog ||
-        showRemoveHistoryDialog ||
+        showRemoveBookmarksAlert ||
+        showDeleteHistoryAlert ||
         showAddErrorAlert
     }
     
-    var shouldShowSegmentPicker: Bool {
+    var shouldShowFilter: Bool {
         query.isEmpty &&
         !isAddingLoading &&
-        (!favoriteFoods.isEmpty || !historyFoods.isEmpty)
+        (
+            !favoriteFoods.isEmpty ||
+            !historyFoods.isEmpty ||
+            !filteredResults.isEmpty
+        )
+    }
+    
+    var shouldShowSelect: Bool {
+        guard !isAddingLoading else { return false }
+        
+        if !debouncedQuery.isEmpty {
+            return !filteredResults.isEmpty
+            || !filteredBookmarks.isEmpty
+            || !filteredHistory.isEmpty
+        }
+        
+        switch selectedSegment {
+        case .bookmarks:
+            return !favoriteFoods.isEmpty
+        case .recent:
+            return !historyFoods.isEmpty
+        case .all:
+            return !favoriteFoods.isEmpty || !historyFoods.isEmpty
+        }
     }
     
     func dismissEmptySearch() {
@@ -1516,23 +1547,14 @@ final class SearchViewModel {
         }
     }
     
-    var canEnterEditMode: Bool {
-        guard !isAddingLoading else { return false }
-        
-        switch selectedSegment {
-        case .bookmarks:
-            return !favoriteFoods.isEmpty
-        case .recent:
-            return !historyFoods.isEmpty
-        }
-    }
-    
     var showPagination: Bool {
         return !query.isEmpty && contentState == .results
     }
     
     var navigationSubtitleText: String {
-        isEditingActive ? selectionStatusText : ""
+        isEditingActive
+        ? selectionStatusText(for: selectedSegment,edit: false)
+        : ""
     }
     
     var selectedBookmarksCount: Int {
@@ -1543,16 +1565,42 @@ final class SearchViewModel {
         historyFoods.filter { selectedItems.contains($0.searchFoodId) }.count
     }
     
-    var selectionStatusText: String {
-        let count = selectedSegment == .bookmarks
+    func selectionStatusText(
+        for segment: ListSegment,
+        edit: Bool = false
+    ) -> String {
+        if segment == .all {
+            let bookmarks = selectedBookmarksCount
+            let recent = selectedHistoryCount
+            let total = bookmarks + recent
+            
+            guard total > 0 else { return "Select" }
+            
+            let noun: String
+            if recent == 0 {
+                noun = bookmarks == 1 ? "Bookmark" : "Bookmarks"
+            } else if bookmarks == 0 {
+                noun = "Recent"
+            } else {
+                noun = total == 1 ? "item" : "items"
+            }
+            
+            return edit
+            ? "Edit \(total) \(noun.lowercased())"
+            : "\(total) \(noun)"
+        }
+        
+        let count = segment == .bookmarks
         ? selectedBookmarksCount
         : selectedHistoryCount
         
+        let noun = segment == .bookmarks
+        ? (count == 1 ? "Bookmark" : "Bookmarks")
+        : "Recent"
+        
         guard count > 0 else { return "Select" }
         
-        return count == 1
-        ? "1 \(selectedSegment == .bookmarks ? "Bookmark" : "Recent Log")"
-        : "\(count) \(selectedSegment == .bookmarks ? "Bookmarks" : "Recent Logs")"
+        return edit ? "Edit \(count) \(noun.lowercased())" : "\(count) \(noun)"
     }
     
     var moveToMenuTitle: String {
@@ -1561,19 +1609,19 @@ final class SearchViewModel {
         return "Move \(count) \(noun) to..."
     }
     
-    var removeDialogMessage: String {
+    var removeMessage: String {
         "The selected \(selectedBookmarksCount == 1 ? "bookmark" : "bookmarks") will be removed."
     }
     
-    var removeDialogTitle: String {
+    var removeTitle: String {
         "Remove \(selectedBookmarksCount) \(selectedBookmarksCount == 1 ? "bookmark" : "bookmarks")"
     }
     
-    var deleteHistoryDialogMessage: String {
+    var deleteHistoryMessage: String {
         "The selected \(selectedHistoryCount == 1 ? "recent log" : "recent logs") will be deleted."
     }
     
-    var deleteHistoryDialogTitle: String {
+    var deleteHistoryTitle: String {
         "Delete \(selectedHistoryCount) recent \(selectedHistoryCount == 1 ? "log" : "logs")"
     }
     
@@ -1587,8 +1635,25 @@ final class SearchViewModel {
 }
 
 enum ListSegment: String, CaseIterable {
+    case all = "All Logs"
     case bookmarks = "Bookmarks"
-    case recent = "Recent Logs"
+    case recent = "Recent"
+    
+    var systemImage: String {
+        switch self {
+        case .all: "line.3.horizontal.decrease"
+        case .bookmarks: "bookmark"
+        case .recent: "clock"
+        }
+    }
+    
+    var toolbarSystemImage: String {
+        switch self {
+        case .all: "line.3.horizontal.decrease"
+        case .bookmarks: "bookmark.fill"
+        case .recent: "clock.fill"
+        }
+    }
 }
 
 extension SearchViewModel: SearchViewModelProtocol {}

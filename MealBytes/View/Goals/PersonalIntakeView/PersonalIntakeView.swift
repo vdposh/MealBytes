@@ -38,8 +38,6 @@ struct PersonalIntakeView: View {
                 .task {
                     personalIntakeViewModel.collapseAllSections()
                 }
-                .scrollEdgeEffectStyle(.soft, for: .top)
-                .scrollEdgeEffectHidden(for: .bottom)
             } label: {
                 Text("Body Profile")
             }

@@ -14,16 +14,28 @@ struct FoodSearchActions: View {
     var isLeading: Bool = false
     var isDestructive: Bool = false
     
+    private var isBookmarked: Bool {
+        searchViewModel.isBookmarkedSearchView(food)
+    }
+    
+    private var isInHistory: Bool {
+        searchViewModel.historyFoods.contains {
+            $0.searchFoodId == food.searchFoodId
+        }
+    }
+    
     var body: some View {
         if isContextMenu {
-            if searchViewModel.selectedSegment == .bookmarks {
+            if isBookmarked {
                 moveToMealTypeButton
                 Divider()
                 bookmarkButton
             } else {
                 bookmarkButton
-                Divider()
-                deleteHistoryButton
+                if isInHistory {
+                    Divider()
+                    deleteHistoryButton
+                }
             }
         } else if isLeading {
             addToDiaryButton
@@ -34,8 +46,7 @@ struct FoodSearchActions: View {
     
     @ViewBuilder
     private var deleteHistoryButton: some View {
-        if searchViewModel.selectedSegment == .recent &&
-            searchViewModel.debouncedQuery.isEmpty {
+        if isInHistory {
             Button(role: .destructive) {
                 Task {
                     await searchViewModel
@@ -65,10 +76,7 @@ struct FoodSearchActions: View {
     }
     
     private var bookmarkButton: some View {
-        let isBookmarked = searchViewModel
-            .isBookmarkedSearchView(food)
-        
-        return Button(
+        Button(
             role: isContextMenu ? (
                 isBookmarked ? .destructive : nil
             ) : .destructive
@@ -90,8 +98,7 @@ struct FoodSearchActions: View {
     
     @ViewBuilder
     private var moveToMealTypeButton: some View {
-        if searchViewModel.selectedSegment == .bookmarks &&
-            searchViewModel.debouncedQuery.isEmpty {
+        if isBookmarked {
             Menu {
                 Picker(
                     searchViewModel.moveToMenuTitle,

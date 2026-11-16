@@ -60,8 +60,6 @@ struct GoalsView: View {
                 EmptyView()
             }
         }
-        .scrollEdgeEffectStyle(.soft, for: .top)
-        .scrollEdgeEffectHidden(for: .bottom)
         .navigationDestination(isPresented: $goalsViewModel.showIntakeSource) {
             IntakeSourceView(goalsViewModel: goalsViewModel)
         }

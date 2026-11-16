@@ -55,7 +55,5 @@ struct DatePickerSheet: View {
             }
         }
         .presentationDetents([.medium])
-        .scrollEdgeEffectStyle(.soft, for: .top)
-        .scrollEdgeEffectHidden(for: .bottom)
     }
 }
