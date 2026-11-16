@@ -81,10 +81,16 @@ struct FoodSearchActions: View {
                 isBookmarked ? .destructive : nil
             ) : .destructive
         ) {
+            let snapshot = searchViewModel.toggleBookmarkOptimistic(
+                for: food,
+                mealType: searchViewModel.selectedMealType
+            )
+            
             Task {
-                await searchViewModel.toggleBookmarkSearchView(
-                    for: food,
-                    mealType: searchViewModel.selectedMealType
+                await searchViewModel.persistBookmarkToggle(
+                    for: searchViewModel.selectedMealType,
+                    originalFavorites: snapshot.favorites,
+                    originalBookmarked: snapshot.bookmarked
                 )
             }
         } label: {

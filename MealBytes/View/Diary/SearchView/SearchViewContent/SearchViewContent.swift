@@ -80,8 +80,6 @@ struct SearchViewContent: View {
             historySection
             resultsSection
         }
-        .animation(nil, value: searchViewModel.query.isEmpty)
-        .animation(nil, value: searchViewModel.selectedSegment)
         .scrollDismissesKeyboard(.immediately)
         .overlay {
             if searchViewModel.isSingleAddingLoading ||

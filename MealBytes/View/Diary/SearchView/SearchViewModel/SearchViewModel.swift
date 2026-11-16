@@ -528,11 +528,12 @@ final class SearchViewModel {
     }
     
     // MARK: - Toggle Bookmark
-    func toggleBookmarkSearchView(
+    @MainActor
+    func toggleBookmarkOptimistic(
         for food: Food,
         mealType: MealType,
         animated: Bool = true
-    ) async {
+    ) -> (favorites: [Food], bookmarked: Set<Int>) {
         let isAdding = !(
             bookmarkedIdsByType[mealType]?.contains(food.searchFoodId) ?? false
         )
@@ -572,16 +573,22 @@ final class SearchViewModel {
             }
         }
         
-        await MainActor.run {
-            if animated {
-                withAnimation {
-                    update()
-                }
-            } else {
+        if animated {
+            withAnimation {
                 update()
             }
+        } else {
+            update()
         }
         
+        return (originalFavorites, originalBookmarked)
+    }
+    
+    func persistBookmarkToggle(
+        for mealType: MealType,
+        originalFavorites: [Food],
+        originalBookmarked: Set<Int>
+    ) async {
         do {
             let finalFavorites = bookmarksByType[mealType] ?? []
             try await firestore
@@ -597,6 +604,24 @@ final class SearchViewModel {
                 )
             }
         }
+    }
+    
+    func toggleBookmarkSearchView(
+        for food: Food,
+        mealType: MealType,
+        animated: Bool = true
+    ) async {
+        let snapshot = await toggleBookmarkOptimistic(
+            for: food,
+            mealType: mealType,
+            animated: animated
+        )
+        
+        await persistBookmarkToggle(
+            for: mealType,
+            originalFavorites: snapshot.favorites,
+            originalBookmarked: snapshot.bookmarked
+        )
     }
     
     // MARK: - Add Bookmarks
