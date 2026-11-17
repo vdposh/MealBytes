@@ -91,6 +91,7 @@ final class SearchViewModel {
     @ObservationIgnored private var currentSearchTask: Task<Void, Never>?
     @ObservationIgnored private var debounceSearchTask: Task<Void, Never>?
     @ObservationIgnored private var addMealItemsTask: Task<Void, Never>?
+    @ObservationIgnored private var foodAlertTask: Task<Void, Never>?
     
     init(mainViewModel: MainViewModelProtocol) {
         self.mainViewModel = mainViewModel
@@ -203,6 +204,32 @@ final class SearchViewModel {
         debouncedQuery = ""
     }
     
+    func resetSearchView() {
+        selectedItems.removeAll()
+        foodAlertTask?.cancel()
+        query = ""
+        addErrorMessage = ""
+        selectedFood = nil
+        isSearchActive = false
+        isEditingActive = false
+        isFoodAddedAlertVisible = false
+        isAlertInProgress = false
+        showAddErrorAlert = false
+        isAlertInProgress = false
+        isFoodAddedAlertVisible = false
+        isSingleAddingLoading = false
+        addError = nil
+        foodAlertTask = nil
+    }
+    
+    func cancelAddMealItems() {
+        addMealItemsTask?.cancel()
+        addMealItemsTask = nil
+        isSingleAddingLoading = false
+        isAddingLoading = false
+        pendingMealItems.removeAll()
+    }
+    
     // MARK: - Load SearchView Data
     func loadSearchViewData() async {
         async let segmentTask: () = loadSelectedSegment()
@@ -300,18 +327,6 @@ final class SearchViewModel {
                 appError = .network
             }
         }
-    }
-    
-    func resetSearchView() {
-        query = ""
-        selectedItems.removeAll()
-        selectedFood = nil
-        isEditingActive = false
-        isFoodAddedAlertVisible = false
-        isAlertInProgress = false
-        showAddErrorAlert = false
-        addError = nil
-        addErrorMessage = ""
     }
     
     // MARK: - Display SearchView Data
@@ -1179,14 +1194,6 @@ final class SearchViewModel {
         pendingMealItems.removeAll()
     }
     
-    func cancelAddMealItems() {
-        addMealItemsTask?.cancel()
-        addMealItemsTask = nil
-        isSingleAddingLoading = false
-        isAddingLoading = false
-        pendingMealItems.removeAll()
-    }
-    
     // MARK: - Batch Helpers
     private func makeMealItem(
         from food: Food,
@@ -1284,8 +1291,15 @@ final class SearchViewModel {
             ids.contains($0.searchFoodId) &&
             !bookmarkedIds.contains($0.searchFoodId)
         }
+        let recentIds = Set(recent.map { $0.searchFoodId })
         
-        return bookmarked + recent
+        let results = foods.filter {
+            ids.contains($0.searchFoodId) &&
+            !bookmarkedIds.contains($0.searchFoodId) &&
+            !recentIds.contains($0.searchFoodId)
+        }
+        
+        return bookmarked + recent + results
     }
     
     // MARK: - Select Segment
@@ -1457,19 +1471,18 @@ final class SearchViewModel {
     
     // MARK: - Alert
     func triggerFoodAlert(delay: Bool) {
-        Task.detached { @MainActor in
-            guard !self.isAlertInProgress else {
-                try? await Task.sleep(for: .seconds(0.3))
-                self.triggerFoodAlert(delay: delay)
-                return
-            }
+        foodAlertTask?.cancel()
+        foodAlertTask = Task { @MainActor [weak self] in
+            guard let self else { return }
             
             withAnimation(.snappy(duration: 0.3)) {
+                self.isFoodAddedAlertVisible = false
                 self.isAlertInProgress = true
             }
             
             if delay {
                 try? await Task.sleep(for: .seconds(0.3))
+                guard !Task.isCancelled else { return }
             }
             
             withAnimation(.snappy(duration: 0.3)) {
@@ -1478,12 +1491,14 @@ final class SearchViewModel {
             }
             
             try? await Task.sleep(for: .seconds(1.5))
+            guard !Task.isCancelled else { return }
             
             withAnimation(.snappy(duration: 0.3)) {
                 self.isFoodAddedAlertVisible = false
             }
             
             try? await Task.sleep(for: .seconds(0.3))
+            guard !Task.isCancelled else { return }
             
             withAnimation(.snappy(duration: 0.3)) {
                 self.isAlertInProgress = false
@@ -1578,21 +1593,33 @@ final class SearchViewModel {
         historyFoods.filter { selectedItems.contains($0.searchFoodId) }.count
     }
     
+    var selectedResultsCount: Int {
+        let bookmarkedIds = Set(favoriteFoods.map { $0.searchFoodId })
+        let historyIds = Set(historyFoods.map { $0.searchFoodId })
+        
+        return foods.filter {
+            selectedItems.contains($0.searchFoodId) &&
+            !bookmarkedIds.contains($0.searchFoodId) &&
+            !historyIds.contains($0.searchFoodId)
+        }.count
+    }
+    
     func selectionStatusText(
         for segment: ListSegment,
         edit: Bool = false
     ) -> String {
-        if segment == .all {
+        if segment == .all || !debouncedQuery.isEmpty {
             let bookmarks = selectedBookmarksCount
             let recent = selectedHistoryCount
-            let total = bookmarks + recent
+            let results = selectedResultsCount
+            let total = bookmarks + recent + results
             
             guard total > 0 else { return "Select" }
             
             let noun: String
-            if recent == 0 {
+            if recent == 0 && results == 0 {
                 noun = bookmarks == 1 ? "Bookmark" : "Bookmarks"
-            } else if bookmarks == 0 {
+            } else if bookmarks == 0 && results == 0 {
                 noun = "Recent"
             } else {
                 noun = total == 1 ? "item" : "items"

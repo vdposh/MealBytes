@@ -19,14 +19,7 @@ struct SearchView: View {
             mealType: searchViewModel.selectedMealType
         )
         .searchable(
-            text: Binding(
-                get: { searchViewModel.query },
-                set: { newValue in
-                    withAnimation {
-                        searchViewModel.query = newValue
-                    }
-                }
-            ),
+            text: $searchViewModel.query,
             isPresented: $searchViewModel.isSearchActive
         )
         .searchPresentationToolbarBehavior(.avoidHidingContent)
@@ -169,6 +162,7 @@ struct SearchView: View {
                 .tag(segment)
             }
         }
+        .labelsVisibility(.visible)
     }
     
     private var filterLabel: some View {

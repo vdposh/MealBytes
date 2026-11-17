@@ -80,6 +80,8 @@ struct SearchViewContent: View {
             historySection
             resultsSection
         }
+        .animation(.default, value: searchViewModel.selectedMealType)
+        .animation(.default, value: searchViewModel.query)
         .scrollDismissesKeyboard(.immediately)
         .overlay {
             if searchViewModel.isSingleAddingLoading ||
@@ -180,11 +182,13 @@ struct SearchViewContent: View {
             )
         }
         .contextMenu {
-            FoodSearchActions(
-                searchViewModel: searchViewModel,
-                food: food,
-                isContextMenu: true
-            )
+            if !editModeState.isEditing {
+                FoodSearchActions(
+                    searchViewModel: searchViewModel,
+                    food: food,
+                    isContextMenu: true
+                )
+            }
         }
     }
     
