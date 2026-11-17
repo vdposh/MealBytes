@@ -61,24 +61,14 @@ struct SearchView: View {
             Text(searchViewModel.addErrorMessage)
         }
         .alert(
-            searchViewModel.deleteHistoryTitle,
+            searchViewModel.deleteItemsTitle,
             isPresented: $searchViewModel.showDeleteHistoryAlert
         ) {
             Button("Delete", role: .destructive) {
                 deleteSelectedHistory()
             }
         } message: {
-            Text(searchViewModel.deleteHistoryMessage)
-        }
-        .alert(
-            searchViewModel.removeTitle,
-            isPresented: $searchViewModel.showRemoveBookmarksAlert
-        ) {
-            Button("Remove", role: .destructive) {
-                removeSelectedBookmarks()
-            }
-        } message: {
-            Text(searchViewModel.removeMessage)
+            Text(searchViewModel.deleteItemsMessage)
         }
     }
     
@@ -126,7 +116,7 @@ struct SearchView: View {
             }
         }
     }
-        
+    
     @ToolbarContentBuilder
     private var mealTypePicker: some ToolbarContent {
         if !searchViewModel.isAddingLoading {
@@ -179,7 +169,6 @@ struct SearchView: View {
                 .tag(segment)
             }
         }
-        .labelsVisibility(searchViewModel.isEditingActive ? .visible : .hidden)
     }
     
     private var filterLabel: some View {
@@ -212,12 +201,16 @@ struct SearchView: View {
             Button(role: .confirm) {
                 let foodsToAdd = searchViewModel.selectedFoodsToAdd
                 
+                let originalHistory = searchViewModel
+                    .addHistoryOptimisticForAdd(for: foodsToAdd)
+                
                 exitEditMode(isAdding: true)
                 
                 searchViewModel.startAddMealItems(
                     for: foodsToAdd,
                     on: searchViewModel.mainViewModel.date,
                     singleAdd: false,
+                    originalHistory: originalHistory,
                     onSuccess: {
                         dismiss()
                     }
@@ -270,37 +263,44 @@ struct SearchView: View {
     
     @ToolbarContentBuilder
     private var overFlowMenu: some ToolbarContent {
-        if searchViewModel.query.isEmpty ||
-            !searchViewModel.selectedItems.isEmpty {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    if searchViewModel.query.isEmpty {
-                        filterPicker
+        if searchViewModel.selectedItems.isEmpty {
+            filterButton
+        } else {
+            if searchViewModel.query.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        if searchViewModel.query.isEmpty {
+                            filterPicker
+                        }
+                        
+                        Section {
+                            bookmarksButtons
+                        } header: {
+                            Text(
+                                searchViewModel
+                                    .selectionStatusText(
+                                        for: .bookmarks,
+                                        edit: true
+                                    )
+                            )
+                        }
+                        
+                        Section {
+                            recentButtons
+                        } header: {
+                            Text(
+                                searchViewModel
+                                    .selectionStatusText(for: .recent, edit: true)
+                            )
+                        }
+                        
+                        Section {
+                            deleteButton
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .fontWeight(.medium)
                     }
-                    
-                    Section {
-                        bookmarksButtons
-                    } header: {
-                        Text(
-                            searchViewModel
-                                .selectionStatusText(
-                                    for: .bookmarks,
-                                    edit: true
-                                )
-                        )
-                    }
-                    
-                    Section {
-                        recentButtons
-                    } header: {
-                        Text(
-                            searchViewModel
-                                .selectionStatusText(for: .recent, edit: true)
-                        )
-                    }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .fontWeight(.medium)
                 }
             }
         }
@@ -312,7 +312,7 @@ struct SearchView: View {
         if searchViewModel.selectedBookmarksCount != 0 {
             Menu {
                 Picker(
-                    searchViewModel.moveToMenuTitle,
+                    "Move to...",
                     selection: Binding(
                         get: { searchViewModel.selectedMealType },
                         set: { newMealType in
@@ -342,8 +342,14 @@ struct SearchView: View {
                 Label("Meal Type", systemImage: "fork.knife")
             }
             
-            Button(role: .destructive) {
-                searchViewModel.showRemoveBookmarksAlert = true
+            Button {
+                let ids = searchViewModel.selectedItems
+                
+                exitEditMode()
+                
+                Task {
+                    await searchViewModel.removeSelectedBookmarks(ids: ids)
+                }
             } label: {
                 Label("Unbookmark", systemImage: "bookmark.slash")
             }
@@ -365,11 +371,20 @@ struct SearchView: View {
             } label: {
                 Label("Bookmark", systemImage: "bookmark")
             }
-            
+        }
+    }
+    
+    // MARK: - Delete Button
+    @ViewBuilder
+    private var deleteButton: some View {
+        if !searchViewModel.selectedItems.isEmpty {
             Button(role: .destructive) {
                 searchViewModel.showDeleteHistoryAlert = true
             } label: {
-                Label("Delete", systemImage: "trash")
+                Label(
+                    "Delete (\(searchViewModel.selectedItems.count))",
+                    systemImage: "trash"
+                )
             }
         }
     }
@@ -407,17 +422,7 @@ struct SearchView: View {
         exitEditMode()
         
         Task {
-            await searchViewModel.deleteHistoryItem(for: ids)
-        }
-    }
-
-    private func removeSelectedBookmarks() {
-        let ids = searchViewModel.selectedItems
-        
-        exitEditMode()
-        
-        Task {
-            await searchViewModel.removeSelectedBookmarks(ids: ids)
+            await searchViewModel.deleteSearchViewItems(for: ids)
         }
     }
 }

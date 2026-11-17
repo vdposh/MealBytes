@@ -217,6 +217,8 @@ struct FoodView: View {
             if !foodViewModel.isLoading && foodViewModel.shouldShowToolbar {
                 ToolbarItem {
                     Button(role: .confirm) {
+                        foodViewModel.triggerFoodAlertSearchView()
+                        
                         Task {
                             await foodViewModel.addMealItemFoodView(
                                 in: foodViewModel.mealType,

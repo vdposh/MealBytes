@@ -182,7 +182,9 @@ final class FoodViewModel {
                 appError = .network
             }
         }
-        
+    }
+    
+    func triggerFoodAlertSearchView() {
         searchViewModel.triggerFoodAlert(delay: true)
     }
     

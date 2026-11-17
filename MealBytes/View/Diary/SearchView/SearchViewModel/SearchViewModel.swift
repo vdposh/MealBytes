@@ -848,99 +848,61 @@ final class SearchViewModel {
         }
     }
     
-    // MARK: - Add History Batch
-    private func addHistoryBatch(
-        _ newFoods: [Food],
-        for mealType: MealType
-    ) async {
-        guard !newFoods.isEmpty else { return }
+    // MARK: - Delete Item
+    func deleteSearchViewItems(for ids: Set<Food.ID>) async {
+        let mealType = selectedMealType
+        let originalHistory = historyByType[mealType] ?? []
+        let originalFavorites = bookmarksByType[mealType] ?? []
+        let originalBookmarked = bookmarkedIdsByType[mealType] ?? []
         
-        var history = historyByType[mealType] ?? []
-        let newIds = Set(newFoods.map { $0.searchFoodId })
-        
-        history.removeAll { newIds.contains($0.searchFoodId) }
-        history.insert(contentsOf: newFoods, at: 0)
-        
-        var removedFoods: [Food] = []
-        while history.count > maxHistoryCount {
-            if let removed = history.popLast() {
-                removedFoods.append(removed)
-            }
+        let updatedHistory = originalHistory.filter {
+            !ids.contains($0.searchFoodId)
         }
-        
-        historyByType[mealType] = history
-        
-        let finalHistory = history
-        let removedFoodsCopy = removedFoods
+        let updatedFavorites = originalFavorites.filter {
+            !ids.contains($0.searchFoodId)
+        }
+        let updatedBookmarked = originalBookmarked.subtracting(ids)
         
         await MainActor.run {
             withAnimation {
-                for removedFood in removedFoodsCopy
-                        where !bookmarkedFoods
-                    .contains(removedFood.searchFoodId) {
-                        removeMetadataIfNotInHistory(
-                            for: removedFood,
-                            mealType: mealType
-                        )
-                    }
+                historyByType[mealType] = updatedHistory
+                bookmarksByType[mealType] = updatedFavorites
+                bookmarkedIdsByType[mealType] = updatedBookmarked
                 
                 if selectedMealType == mealType {
-                    historyFoods = finalHistory.filter {
-                        !bookmarkedFoods.contains($0.searchFoodId)
+                    favoriteFoods = updatedFavorites
+                    bookmarkedFoods = updatedBookmarked
+                    historyFoods = visibleHistory(for: mealType)
+                    if query.isEmpty {
+                        foods = updatedFavorites
                     }
                 }
             }
         }
         
+        await deleteMetadataIfOrphaned(for: ids, mealType: mealType)
+        
         do {
             try await firestore.addHistoryFirestore(
-                finalHistory,
+                updatedHistory,
+                for: mealType
+            )
+            try await firestore.addBookmarkFirestore(
+                updatedFavorites,
                 for: mealType
             )
         } catch {
             Logger.search
-                .error(
-                    "addHistoryBatch failed: \(error.localizedDescription)"
-                )
-        }
-    }
-    
-    // MARK: - Delete History Item
-    func deleteHistoryItem(for ids: Set<Food.ID>) async {
-        let mealType = selectedMealType
-        let original = historyByType[mealType] ?? []
-        
-        let visibleIds = ids.filter { id in
-            historyFoods.contains { $0.searchFoodId == id }
-        }
-        
-        let updated = original.filter { !visibleIds.contains($0.searchFoodId) }
-        
-        await MainActor.run {
-            withAnimation {
-                historyByType[mealType] = updated
-                if selectedMealType == mealType {
-                    historyFoods = updated.filter {
-                        !bookmarkedFoods.contains($0.searchFoodId)
-                    }
-                }
-            }
-        }
-        
-        await deleteMetadataIfOrphaned(
-            for: Set(visibleIds),
-            mealType: mealType
-        )
-        
-        do {
-            try await firestore.addHistoryFirestore(updated, for: mealType)
-        } catch {
-            Logger.search
                 .error("removeHistory failed: \(error.localizedDescription)")
             await MainActor.run {
-                historyByType[mealType] = original
-                historyFoods = original.filter {
-                    !bookmarkedFoods.contains($0.searchFoodId)
+                historyByType[mealType] = originalHistory
+                bookmarksByType[mealType] = originalFavorites
+                bookmarkedIdsByType[mealType] = originalBookmarked
+                
+                if selectedMealType == mealType {
+                    favoriteFoods = originalFavorites
+                    bookmarkedFoods = originalBookmarked
+                    historyFoods = visibleHistory(for: mealType)
                 }
             }
         }
@@ -1118,7 +1080,9 @@ final class SearchViewModel {
                 }
             }
             
-            await addHistoryBatch(foods, for: mealType)
+            let currentHistory = historyByType[mealType] ?? []
+            try await firestore
+                .addHistoryFirestore(currentHistory, for: mealType)
         } catch {
             await MainActor.run {
                 isAddingLoading = false
@@ -1142,22 +1106,49 @@ final class SearchViewModel {
         return true
     }
     
+    @MainActor
+    func addHistoryOptimisticForAdd(for foods: [Food]) -> [Food] {
+        let targetMealType = selectedMealType
+        let originalHistory = historyByType[targetMealType] ?? []
+        guard !foods.isEmpty else { return originalHistory }
+        
+        var history = originalHistory
+        let newIds = Set(foods.map { $0.searchFoodId })
+        history.removeAll { newIds.contains($0.searchFoodId) }
+        history.insert(contentsOf: foods, at: 0)
+        
+        while history.count > maxHistoryCount {
+            history.removeLast()
+        }
+        
+        historyByType[targetMealType] = history
+        
+        if selectedMealType == targetMealType {
+            withAnimation {
+                historyFoods = visibleHistory(for: targetMealType)
+                if !query.isEmpty {
+                    self.foods.removeAll { newIds.contains($0.searchFoodId) }
+                }
+            }
+        }
+        
+        return originalHistory
+    }
+    
     func startAddMealItems(
         for foods: [Food],
         on date: Date,
         singleAdd: Bool,
+        originalHistory: [Food],
         onSuccess: @escaping () -> Void
     ) {
         addMealItemsTask?.cancel()
         
+        if singleAdd {
+            isSingleAddingLoading = true
+        }
+        
         addMealItemsTask = Task {
-            if singleAdd {
-                await MainActor.run {
-                    isSingleAddingLoading = true
-                }
-                
-                try? await Task.sleep(for: .seconds(0.3))
-            }
             
             let success = await addMealItemsBatch(
                 for: foods,
@@ -1168,13 +1159,10 @@ final class SearchViewModel {
             
             if success {
                 if singleAdd {
-                    triggerFoodAlert(delay: false)
                     addMealItemToMainView()
                 }
                 
-                await MainActor.run {
-                    onSuccess()
-                }
+                onSuccess()
             }
         }
     }
@@ -1469,15 +1457,15 @@ final class SearchViewModel {
     
     // MARK: - Alert
     func triggerFoodAlert(delay: Bool) {
-        Task { @MainActor in
-            guard !isAlertInProgress else {
+        Task.detached { @MainActor in
+            guard !self.isAlertInProgress else {
                 try? await Task.sleep(for: .seconds(0.3))
-                triggerFoodAlert(delay: delay)
+                self.triggerFoodAlert(delay: delay)
                 return
             }
             
             withAnimation(.snappy(duration: 0.3)) {
-                isAlertInProgress = true
+                self.isAlertInProgress = true
             }
             
             if delay {
@@ -1485,20 +1473,20 @@ final class SearchViewModel {
             }
             
             withAnimation(.snappy(duration: 0.3)) {
-                isFoodAddedAlertVisible = true
-                isSingleAddingLoading = false
+                self.isFoodAddedAlertVisible = true
+                self.isSingleAddingLoading = false
             }
             
             try? await Task.sleep(for: .seconds(1.5))
             
             withAnimation(.snappy(duration: 0.3)) {
-                isFoodAddedAlertVisible = false
+                self.isFoodAddedAlertVisible = false
             }
             
             try? await Task.sleep(for: .seconds(0.3))
             
             withAnimation(.snappy(duration: 0.3)) {
-                isAlertInProgress = false
+                self.isAlertInProgress = false
             }
         }
     }
@@ -1628,26 +1616,38 @@ final class SearchViewModel {
         return edit ? "Edit \(count) \(noun.lowercased())" : "\(count) \(noun)"
     }
     
-    var moveToMenuTitle: String {
-        let count = selectedBookmarksCount
-        let noun = count == 1 ? "Bookmark" : "Bookmarks"
-        return "Move \(count) \(noun) to..."
+    var deleteItemsMessage: String {
+        let bookmarks = selectedBookmarksCount
+        let recent = selectedHistoryCount
+        let total = selectedItems.count
+        
+        let noun: String
+        if recent == 0 {
+            noun = bookmarks == 1 ? "bookmark" : "bookmarks"
+        } else if bookmarks == 0 {
+            noun = recent == 1 ? "recent log" : "recent logs"
+        } else {
+            noun = total == 1 ? "item" : "items"
+        }
+        
+        return "The selected \(noun) will be deleted."
     }
     
-    var removeMessage: String {
-        "The selected \(selectedBookmarksCount == 1 ? "bookmark" : "bookmarks") will be removed."
-    }
-    
-    var removeTitle: String {
-        "Remove \(selectedBookmarksCount) \(selectedBookmarksCount == 1 ? "bookmark" : "bookmarks")"
-    }
-    
-    var deleteHistoryMessage: String {
-        "The selected \(selectedHistoryCount == 1 ? "recent log" : "recent logs") will be deleted."
-    }
-    
-    var deleteHistoryTitle: String {
-        "Delete \(selectedHistoryCount) recent \(selectedHistoryCount == 1 ? "log" : "logs")"
+    var deleteItemsTitle: String {
+        let bookmarks = selectedBookmarksCount
+        let recent = selectedHistoryCount
+        let total = selectedItems.count
+        
+        let noun: String
+        if recent == 0 {
+            noun = bookmarks == 1 ? "bookmark" : "bookmarks"
+        } else if bookmarks == 0 {
+            noun = recent == 1 ? "recent log" : "recent logs"
+        } else {
+            noun = total == 1 ? "item" : "items"
+        }
+        
+        return "Delete \(total) \(noun)"
     }
     
     var addErrorTitle: String {

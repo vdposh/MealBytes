@@ -18,25 +18,16 @@ struct FoodSearchActions: View {
         searchViewModel.isBookmarkedSearchView(food)
     }
     
-    private var isInHistory: Bool {
-        searchViewModel.historyFoods.contains {
-            $0.searchFoodId == food.searchFoodId
-        }
-    }
-    
     var body: some View {
         if isContextMenu {
             if isBookmarked {
                 moveToMealTypeButton
-                Divider()
                 bookmarkButton
             } else {
                 bookmarkButton
-                if isInHistory {
-                    Divider()
-                    deleteHistoryButton
-                }
             }
+            Divider()
+            deleteItemsButton
         } else if isLeading {
             addToDiaryButton
         } else {
@@ -44,17 +35,14 @@ struct FoodSearchActions: View {
         }
     }
     
-    @ViewBuilder
-    private var deleteHistoryButton: some View {
-        if isInHistory {
-            Button(role: .destructive) {
-                Task {
-                    await searchViewModel
-                        .deleteHistoryItem(for: [food.searchFoodId])
-                }
+    private var deleteItemsButton: some View {
+        Button(role: .destructive) {
+            Task {
+                await searchViewModel
+                    .deleteSearchViewItems(for: [food.searchFoodId])
             }
-            .labelStyle(.titleAndIcon)
         }
+        .labelStyle(.titleAndIcon)
     }
     
     private var addToDiaryButton: some View {
@@ -63,11 +51,18 @@ struct FoodSearchActions: View {
             ? .destructive
             : nil
         ) {
+            let originalHistory = searchViewModel.addHistoryOptimisticForAdd(
+                for: [food]
+            )
+            
             searchViewModel.startAddMealItems(
                 for: [food],
                 on: searchViewModel.mainViewModel.date,
                 singleAdd: true,
-                onSuccess: {}
+                originalHistory: originalHistory,
+                onSuccess: {
+                    searchViewModel.triggerFoodAlert(delay: false)
+                }
             )
         } label: {
             Label("Add", systemImage: "plus")
@@ -76,11 +71,7 @@ struct FoodSearchActions: View {
     }
     
     private var bookmarkButton: some View {
-        Button(
-            role: isContextMenu ? (
-                isBookmarked ? .destructive : nil
-            ) : .destructive
-        ) {
+        Button(role: isContextMenu ? nil : .destructive) {
             let snapshot = searchViewModel.toggleBookmarkOptimistic(
                 for: food,
                 mealType: searchViewModel.selectedMealType
@@ -99,7 +90,7 @@ struct FoodSearchActions: View {
                 systemImage: isBookmarked ? "bookmark.slash" : "bookmark"
             )
         }
-        .tint(isContextMenu ? nil : (isBookmarked ? nil : .yellow))
+        .tint(isContextMenu ? nil : .yellow)
     }
     
     @ViewBuilder
@@ -107,7 +98,7 @@ struct FoodSearchActions: View {
         if isBookmarked {
             Menu {
                 Picker(
-                    searchViewModel.moveToMenuTitle,
+                    "Move to...",
                     selection: Binding(
                         get: { searchViewModel.selectedMealType },
                         set: { newMealType in
