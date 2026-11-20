@@ -332,6 +332,13 @@ final class PersonalIntakeViewModel {
         return birthDate.formatted(date: .long, time: .omitted)
     }
     
+    func birthDateBinding(defaultDate: Date) -> Binding<Date> {
+        Binding(
+            get: { self.birthDate ?? defaultDate },
+            set: { self.birthDate = $0 }
+        )
+    }
+    
     var macroValues: [NutrientType: String] {
         let caloriesKcal = calculatedPersonalIntake.doubleValue ?? 0
         let caloriesDisplay = energyUnit.fromKcal(kcal: caloriesKcal)

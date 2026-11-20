@@ -66,22 +66,12 @@ struct SearchViewContent: View {
     
     // MARK: - Results List
     private var resultsList: some View {
-        List(
-            selection: Binding(
-                get: { searchViewModel.selectedItems },
-                set: { newValue in
-                    withAnimation {
-                        searchViewModel.selectedItems = newValue
-                    }
-                }
-            )
-        ) {
+        List(selection: searchViewModel.selectedItemsBinding) {
             bookmarksSection
             historySection
             resultsSection
         }
         .animation(.default, value: searchViewModel.selectedMealType)
-        .animation(.default, value: searchViewModel.query)
         .scrollDismissesKeyboard(.immediately)
         .overlay {
             if searchViewModel.isSingleAddingLoading ||
@@ -98,17 +88,22 @@ struct SearchViewContent: View {
     @ViewBuilder
     private var bookmarksSection: some View {
         if searchViewModel.shouldShowBookmarksSection {
+            let items = searchViewModel.filteredBookmarks
             Section {
-                ForEach(
-                    searchViewModel.filteredBookmarks,
-                    id: \.searchFoodId
-                ) { food in
-                    foodRow(for: food)
-                        .moveDisabled(!editModeState.isEditing)
+                if searchViewModel.isUpdatingList && !editModeState.isEditing {
+                    ForEach(items.indices, id: \.self) { index in
+                        foodRow(for: items[index])
+                    }
+                } else {
+                    ForEach(items, id: \.searchFoodId) { food in
+                        foodRow(for: food)
+                            .moveDisabled(!editModeState.isEditing)
+                    }
+                    .onMove(perform: searchViewModel.bookmarksMoveAction)
                 }
-                .onMove(perform: searchViewModel.bookmarksMoveAction)
             } header: {
                 Text("Bookmarks")
+                
             }
         }
     }
@@ -117,12 +112,16 @@ struct SearchViewContent: View {
     @ViewBuilder
     private var historySection: some View {
         if searchViewModel.shouldShowHistorySection {
+            let items = searchViewModel.filteredHistory
             Section {
-                ForEach(
-                    searchViewModel.filteredHistory,
-                    id: \.searchFoodId
-                ) { food in
-                    foodRow(for: food)
+                if searchViewModel.isUpdatingList && !editModeState.isEditing {
+                    ForEach(items.indices, id: \.self) { index in
+                        foodRow(for: items[index])
+                    }
+                } else {
+                    ForEach(items, id: \.searchFoodId) { food in
+                        foodRow(for: food)
+                    }
                 }
             } header: {
                 Text("Recent")
@@ -138,8 +137,14 @@ struct SearchViewContent: View {
             
             if !items.isEmpty {
                 Section {
-                    ForEach(items, id: \.searchFoodId) { food in
-                        foodRow(for: food)
+                    if searchViewModel.isUpdatingList && !editModeState.isEditing {
+                        ForEach(items.indices, id: \.self) { index in
+                            foodRow(for: items[index])
+                        }
+                    } else {
+                        ForEach(items, id: \.searchFoodId) { food in
+                            foodRow(for: food)
+                        }
                     }
                 } header: {
                     Text("Results")
@@ -168,6 +173,7 @@ struct SearchViewContent: View {
                 showChevron: !editModeState.isEditing
             )
         }
+        .transaction { $0.animation = nil }
         .swipeActions {
             FoodSearchActions(
                 searchViewModel: searchViewModel,

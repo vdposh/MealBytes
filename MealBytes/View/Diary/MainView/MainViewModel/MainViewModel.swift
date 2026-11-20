@@ -77,6 +77,8 @@ final class MainViewModel {
         customIntakeViewModel: CustomIntakeViewModel(mainViewModel: self)
     )
     
+    @ObservationIgnored private var dateChangeTask: Task<Void, Never>?
+    
     init() {
         var summaries = [NutrientType: Double]()
         var sections = [MealType: Bool]()
@@ -606,15 +608,23 @@ final class MainViewModel {
     func setDate(_ newDate: Date) {
         guard !calendar.isDate(date, inSameDayAs: newDate) else { return }
         
-        isChangingDate = true
+        triggerDateChangeLock()
         
         withAnimation {
             date = newDate
         }
         
         refreshDay()
+    }
+    
+    private func triggerDateChangeLock() {
+        dateChangeTask?.cancel()
+        isChangingDate = true
         
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+        dateChangeTask = Task {
+            try? await Task.sleep(for: .seconds(0.35))
+            guard !Task.isCancelled else { return }
+            
             self.isChangingDate = false
         }
     }
@@ -681,7 +691,7 @@ final class MainViewModel {
     func navigateToSearch(for mealType: MealType) {
         searchViewModel.resetSearchView()
         selectedMealType = mealType
-        searchViewModel.displaySearchViewData(for: mealType)
+        searchViewModel.displaySearchViewData(for: mealType, animated: false)
     }
     
     func filteredItems(for mealType: MealType) -> [MealItem] {

@@ -158,6 +158,13 @@ final class EmailViewModel {
     }
     
     // MARK: - UI Helper
+    var emailAlertBinding: Binding<Bool> {
+        Binding(
+            get: { self.alertType != nil },
+            set: { if !$0 { self.alertType = nil } }
+        )
+    }
+    
     var isFormValid: Bool {
         !newEmail.isEmpty
     }

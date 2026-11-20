@@ -40,10 +40,8 @@ struct AgeSection: View {
         ) {
             DatePicker(
                 "Birthdate",
-                selection: Binding(
-                    get: { personalIntakeViewModel.birthDate ?? defaultDate },
-                    set: { personalIntakeViewModel.birthDate = $0 }
-                ),
+                selection: personalIntakeViewModel
+                    .birthDateBinding(defaultDate: defaultDate),
                 in: dateRange,
                 displayedComponents: .date
             )

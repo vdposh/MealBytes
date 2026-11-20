@@ -103,6 +103,13 @@ final class PasswordViewModel {
     }
     
     // MARK: - UI Helper
+    var passwordAlertBinding: Binding<Bool> {
+        Binding(
+            get: { self.showAlert },
+            set: { if !$0 { self.showAlert = false } }
+        )
+    }
+    
     var isFormValid: Bool {
         !currentPassword.isEmpty &&
         !newPassword.isEmpty &&

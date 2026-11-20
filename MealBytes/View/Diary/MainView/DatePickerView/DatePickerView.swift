@@ -28,10 +28,13 @@ struct DatePickerView: View {
         .padding(.top, 8)
         .padding(.bottom, 12)
         .presentationCompactAdaptation(.popover)
-        .onChange(of: selectedDate) {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                mainViewModel.setDate(selectedDate)
-            }
+        .task(id: selectedDate) {
+            guard selectedDate != mainViewModel.date else { return }
+            
+            try? await Task.sleep(for: .seconds(0.1))
+            guard !Task.isCancelled else { return }
+            
+            mainViewModel.setDate(selectedDate)
         }
     }
 }

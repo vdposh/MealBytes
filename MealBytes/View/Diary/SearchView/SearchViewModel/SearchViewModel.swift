@@ -23,7 +23,7 @@ protocol SearchViewModelProtocol {
         _ metadata: FoodMetadata,
         for mealType: MealType
     )
-    func displaySearchViewData(for mealType: MealType)
+    func displaySearchViewData(for mealType: MealType, animated: Bool)
     func addToHistory(_ food: Food, for mealType: MealType) async
     func isBookmarkedSearchView(_ food: Food) -> Bool
     func isBookmarked(_ food: Food, for mealType: MealType) -> Bool
@@ -59,13 +59,14 @@ final class SearchViewModel {
     var isSingleAddingLoading: Bool = false
     var showMealType: Bool = false
     var showRemoveBookmarksAlert: Bool = false
-    var showDeleteHistoryAlert = false
-    var isEditingActive = false
+    var showDeleteHistoryDialog: Bool = false
+    var isEditingActive: Bool = false
     var isAllSelected: Bool = false
-    var isMoving = false
+    var isMoving: Bool = false
     var showAddErrorAlert = false
     var isFoodAddedAlertVisible: Bool = false
     var isAlertInProgress: Bool = false
+    var isUpdatingList: Bool = false
     
     @ObservationIgnored private var bookmarksByType: [MealType: [Food]] = [:]
     @ObservationIgnored private var bookmarkedIdsByType:
@@ -92,6 +93,7 @@ final class SearchViewModel {
     @ObservationIgnored private var debounceSearchTask: Task<Void, Never>?
     @ObservationIgnored private var addMealItemsTask: Task<Void, Never>?
     @ObservationIgnored private var foodAlertTask: Task<Void, Never>?
+    @ObservationIgnored private var listUpdateTask: Task<Void, Never>?
     
     init(mainViewModel: MainViewModelProtocol) {
         self.mainViewModel = mainViewModel
@@ -330,21 +332,30 @@ final class SearchViewModel {
     }
     
     // MARK: - Display SearchView Data
-    func displaySearchViewData(for mealType: MealType) {
-        Task { @MainActor in
-            favoriteFoods = bookmarksByType[mealType] ?? []
-            bookmarkedFoods = bookmarkedIdsByType[mealType] ?? []
-            foodMetadataDict = metadataByType[mealType] ?? [:]
+    func displaySearchViewData(
+        for mealType: MealType,
+        animated: Bool = false
+    ) {
+        let update = {
+            self.favoriteFoods = self.bookmarksByType[mealType] ?? []
+            self.bookmarkedFoods = self.bookmarkedIdsByType[mealType] ?? []
+            self.foodMetadataDict = self.metadataByType[mealType] ?? [:]
             
-            historyFoods = visibleHistory(for: mealType)
+            self.historyFoods = self.visibleHistory(for: mealType)
+            self.selectedMealType = mealType
+            self.isLoading = false
             
-            selectedMealType = mealType
-            
-            isLoading = false
-            
-            if query.isEmpty {
-                foods = favoriteFoods
+            if self.query.isEmpty {
+                self.foods = self.favoriteFoods
             }
+        }
+        
+        if animated {
+            withAnimation {
+                update()
+            }
+        } else {
+            update()
         }
     }
     
@@ -1306,6 +1317,8 @@ final class SearchViewModel {
     func selectSegment(_ segment: ListSegment) {
         guard selectedSegment != segment else { return }
         
+        triggerListUpdateLock()
+        
         withAnimation {
             selectedSegment = segment
             refreshSelectAllState()
@@ -1419,7 +1432,7 @@ final class SearchViewModel {
     
     var isResultsDisabled: Bool {
         showRemoveBookmarksAlert ||
-        showDeleteHistoryAlert ||
+        showDeleteHistoryDialog ||
         showAddErrorAlert
     }
     
@@ -1538,6 +1551,94 @@ final class SearchViewModel {
     }
     
     // MARK: - UI Helper
+    func triggerListUpdateLock() {
+        listUpdateTask?.cancel()
+        isUpdatingList = true
+        
+        listUpdateTask = Task {
+            try? await Task.sleep(for: .seconds(0.35))
+            guard !Task.isCancelled else { return }
+            
+            self.isUpdatingList = false
+        }
+    }
+    
+    var queryBinding: Binding<String> {
+        Binding(
+            get: { self.query },
+            set: { newValue in
+                withAnimation {
+                    self.query = newValue
+                }
+            }
+        )
+    }
+    
+    var selectedItemsBinding: Binding<Set<Food.ID>> {
+        Binding(
+            get: { self.selectedItems },
+            set: { newValue in
+                withAnimation {
+                    self.selectedItems = newValue
+                }
+            }
+        )
+    }
+    
+    func moveBookmarkBinding(for food: Food) -> Binding<MealType> {
+        Binding(
+            get: { self.selectedMealType },
+            set: { newMealType in
+                Task {
+                    await self.transferBookmarks(
+                        for: [food],
+                        to: newMealType
+                    )
+                }
+            }
+        )
+    }
+    
+    var mealTypeBinding: Binding<MealType> {
+        Binding(
+            get: { self.selectedMealType },
+            set: {
+                self.triggerListUpdateLock()
+                self.displaySearchViewData(for: $0, animated: true)
+            }
+        )
+    }
+    
+    var segmentBinding: Binding<ListSegment> {
+        Binding(
+            get: { self.selectedSegment },
+            set: { self.selectSegment($0) }
+        )
+    }
+    
+    func moveSelectedBookmarksBinding(
+        onExitEditMode: @escaping () -> Void
+    ) -> Binding<MealType> {
+        Binding(
+            get: { self.selectedMealType },
+            set: { newMealType in
+                let ids = self.selectedItems
+                let foodsToMove = self.favoriteFoods.filter {
+                    ids.contains($0.searchFoodId)
+                }
+                
+                onExitEditMode()
+                
+                Task {
+                    await self.transferBookmarks(
+                        for: foodsToMove,
+                        to: newMealType
+                    )
+                }
+            }
+        )
+    }
+    
     var energyUnit: EnergyUnit {
         mainViewModel.energyUnit
     }
@@ -1575,6 +1676,15 @@ final class SearchViewModel {
         }
     }
     
+    var isDeleteButtonDisabled: Bool {
+        guard !selectedItems.isEmpty else { return true }
+        
+        let deletableIds = Set(filteredBookmarks.map(\.searchFoodId))
+            .union(filteredHistory.map(\.searchFoodId))
+        
+        return selectedItems.isDisjoint(with: deletableIds)
+    }
+
     var showPagination: Bool {
         return !query.isEmpty && contentState == .results
     }
@@ -1646,24 +1756,38 @@ final class SearchViewModel {
     var deleteItemsMessage: String {
         let bookmarks = selectedBookmarksCount
         let recent = selectedHistoryCount
-        let total = selectedItems.count
         
-        let noun: String
-        if recent == 0 {
-            noun = bookmarks == 1 ? "bookmark" : "bookmarks"
-        } else if bookmarks == 0 {
-            noun = recent == 1 ? "recent log" : "recent logs"
+        let bookmarksText = bookmarks == 1
+        ? "1 selected bookmark"
+        : "\(bookmarks) selected bookmarks"
+        
+        let recentText: String
+        if bookmarks == 0 {
+            recentText = recent == 1
+            ? "1 selected recent log"
+            : "\(recent) selected recent logs"
         } else {
-            noun = total == 1 ? "item" : "items"
+            recentText = recent == 1
+            ? "1 recent log"
+            : "\(recent) recent logs"
         }
         
-        return "The selected \(noun) will be deleted."
+        let target: String
+        if recent == 0 {
+            target = bookmarksText
+        } else if bookmarks == 0 {
+            target = recentText
+        } else {
+            target = "\(bookmarksText) and \(recentText)"
+        }
+        
+        return "\(target) will be deleted."
     }
     
     var deleteItemsTitle: String {
         let bookmarks = selectedBookmarksCount
         let recent = selectedHistoryCount
-        let total = selectedItems.count
+        let total = bookmarks + recent
         
         let noun: String
         if recent == 0 {

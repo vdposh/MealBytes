@@ -26,7 +26,7 @@ struct EmailView: View {
             }
             .alert(
                 emailViewModel.alertTitle,
-                isPresented: emailAlertBinding
+                isPresented: emailViewModel.emailAlertBinding
             ) {
                 alertActions
             } message: {
@@ -77,13 +77,6 @@ struct EmailView: View {
                 .disabled(!emailViewModel.isFormValid)
             }
         }
-    }
-    
-    private var emailAlertBinding: Binding<Bool> {
-        Binding(
-            get: { emailViewModel.alertType != nil },
-            set: { if !$0 { emailViewModel.alertType = nil } }
-        )
     }
     
     @ViewBuilder

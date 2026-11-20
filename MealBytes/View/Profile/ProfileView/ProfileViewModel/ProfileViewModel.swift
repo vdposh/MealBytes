@@ -158,10 +158,17 @@ final class ProfileViewModel {
     }
     
     // MARK: - UI Helper
+    var alertBinding: Binding<Bool> {
+        Binding(
+            get: { self.showAlert },
+            set: { if !$0 { self.showAlert = false } }
+        )
+    }
+    
     var isLoggedIn: Bool {
         !(email ?? "").isEmpty
     }
-    
+
     var alertTitle: String {
         alertContent?.title ?? "Alert"
     }

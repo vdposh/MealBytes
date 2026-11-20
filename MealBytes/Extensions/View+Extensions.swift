@@ -76,6 +76,7 @@ extension View {
                 EmptyView()
             }
         }
+        .transaction { $0.animation = nil }
     }
 }
 

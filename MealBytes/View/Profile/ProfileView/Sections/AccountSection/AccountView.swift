@@ -19,10 +19,7 @@ struct AccountView: View {
         .navigationBarTitleDisplayMode(.inline)
         .alert(
             profileViewModel.alertTitle,
-            isPresented: Binding(
-                get: { profileViewModel.showAlert },
-                set: { if !$0 { profileViewModel.showAlert = false } }
-            )
+            isPresented: profileViewModel.alertBinding
         ) {
             alertActions
         } message: {

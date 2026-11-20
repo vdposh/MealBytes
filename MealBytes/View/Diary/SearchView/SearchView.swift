@@ -19,7 +19,7 @@ struct SearchView: View {
             mealType: searchViewModel.selectedMealType
         )
         .searchable(
-            text: $searchViewModel.query,
+            text: searchViewModel.queryBinding,
             isPresented: $searchViewModel.isSearchActive
         )
         .searchPresentationToolbarBehavior(.avoidHidingContent)
@@ -53,16 +53,6 @@ struct SearchView: View {
         } message: {
             Text(searchViewModel.addErrorMessage)
         }
-        .alert(
-            searchViewModel.deleteItemsTitle,
-            isPresented: $searchViewModel.showDeleteHistoryAlert
-        ) {
-            Button("Delete", role: .destructive) {
-                deleteSelectedHistory()
-            }
-        } message: {
-            Text(searchViewModel.deleteItemsMessage)
-        }
     }
     
     // MARK: - Toolbar
@@ -73,6 +63,7 @@ struct SearchView: View {
             overFlowMenu
             addButton
             selectAllButton
+            deleteItemsButton
         } else {
             closeButton
             filterButton
@@ -116,10 +107,7 @@ struct SearchView: View {
             ToolbarTitleMenu {
                 Picker(
                     "Meal Type",
-                    selection: Binding(
-                        get: { searchViewModel.selectedMealType },
-                        set: { searchViewModel.displaySearchViewData(for: $0) }
-                    )
+                    selection: searchViewModel.mealTypeBinding
                 ) {
                     ForEach(MealType.allCases, id: \.self) { meal in
                         Text(meal.rawValue).tag(meal)
@@ -146,13 +134,7 @@ struct SearchView: View {
     
     @ViewBuilder
     private var filterPicker: some View {
-        Picker(
-            "Filter:",
-            selection: Binding(
-                get: { searchViewModel.selectedSegment },
-                set: { searchViewModel.selectSegment($0) }
-            )
-        ) {
+        Picker("Filter:", selection: searchViewModel.segmentBinding) {
             ForEach(ListSegment.allCases, id: \.self) { segment in
                 Label {
                     Text(segment.rawValue)
@@ -190,36 +172,6 @@ struct SearchView: View {
     
     // MARK: - Editing Buttons
     @ToolbarContentBuilder
-    private var addButton: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
-            Button(role: .confirm) {
-                let foodsToAdd = searchViewModel.selectedFoodsToAdd
-                
-                let originalHistory = searchViewModel
-                    .addHistoryOptimisticForAdd(for: foodsToAdd)
-                
-                exitEditMode(isAdding: true)
-                
-                searchViewModel.startAddMealItems(
-                    for: foodsToAdd,
-                    on: searchViewModel.mainViewModel.date,
-                    singleAdd: false,
-                    originalHistory: originalHistory,
-                    onSuccess: {
-                        dismiss()
-                    }
-                )
-            } label: {
-                Text("Add")
-                    .fontWeight(.medium)
-            }
-            .transaction { $0.animation = nil }
-            .badge(searchViewModel.selectedItems.count)
-            .disabled(searchViewModel.selectedItems.isEmpty)
-        }
-    }
-    
-    @ToolbarContentBuilder
     private var cancelEditButton: some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) {
             Button {
@@ -228,31 +180,6 @@ struct SearchView: View {
                 Text("Cancel")
             }
         }
-    }
-    
-    @ToolbarContentBuilder
-    private var selectAllButton: some ToolbarContent {
-        ToolbarItem(placement: .bottomBar) {
-            if searchViewModel.query.isEmpty {
-                if searchViewModel.isAllSelected {
-                    Button("Deselect All") {
-                        searchViewModel.selectedItems.subtract(
-                            searchViewModel.currentSegmentFoodIds
-                        )
-                    }
-                    .fontWeight(.medium)
-                } else {
-                    Button("Select All") {
-                        searchViewModel.selectedItems.formUnion(
-                            searchViewModel.currentSegmentFoodIds
-                        )
-                    }
-                    .fontWeight(.medium)
-                }
-            }
-        }
-        
-        ToolbarSpacer(.flexible, placement: .bottomBar)
     }
     
     @ToolbarContentBuilder
@@ -284,18 +211,101 @@ struct SearchView: View {
                         } header: {
                             Text(
                                 searchViewModel
-                                    .selectionStatusText(for: .recent, edit: true)
+                                    .selectionStatusText(
+                                        for: .recent,
+                                        edit: true
+                                    )
                             )
-                        }
-                        
-                        Section {
-                            deleteButton
                         }
                     } label: {
                         Image(systemName: "ellipsis")
                             .fontWeight(.medium)
                     }
                 }
+            }
+        }
+    }
+    
+    @ToolbarContentBuilder
+    private var addButton: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Button(role: .confirm) {
+                let foodsToAdd = searchViewModel.selectedFoodsToAdd
+                
+                let originalHistory = searchViewModel
+                    .addHistoryOptimisticForAdd(for: foodsToAdd)
+                
+                exitEditMode(isAdding: true)
+                
+                searchViewModel.startAddMealItems(
+                    for: foodsToAdd,
+                    on: searchViewModel.mainViewModel.date,
+                    singleAdd: false,
+                    originalHistory: originalHistory,
+                    onSuccess: {
+                        dismiss()
+                    }
+                )
+            } label: {
+                Text("Add")
+                    .fontWeight(.medium)
+            }
+            .transaction { $0.animation = nil }
+            .badge(searchViewModel.selectedItems.count)
+            .disabled(searchViewModel.selectedItems.isEmpty)
+        }
+    }
+    
+    @ToolbarContentBuilder
+    private var selectAllButton: some ToolbarContent {
+        ToolbarItem(placement: .bottomBar) {
+            if searchViewModel.query.isEmpty {
+                if searchViewModel.isAllSelected {
+                    Button("Deselect All") {
+                        searchViewModel.selectedItems.subtract(
+                            searchViewModel.currentSegmentFoodIds
+                        )
+                    }
+                    .fontWeight(.medium)
+                } else {
+                    Button("Select All") {
+                        searchViewModel.selectedItems.formUnion(
+                            searchViewModel.currentSegmentFoodIds
+                        )
+                    }
+                    .fontWeight(.medium)
+                }
+            }
+        }
+        
+        ToolbarSpacer(.flexible, placement: .bottomBar)
+    }
+    
+    @ToolbarContentBuilder
+    private var deleteItemsButton: some ToolbarContent {
+        ToolbarItem(placement: .bottomBar) {
+            Button {
+                searchViewModel.showDeleteHistoryDialog = true
+            } label: {
+                Image(systemName: "trash")
+            }
+            .transaction { $0.animation = nil }
+            .disabled(searchViewModel.isDeleteButtonDisabled)
+            .confirmationDialog(
+                "",
+                isPresented: $searchViewModel.showDeleteHistoryDialog
+            ) {
+                Button(searchViewModel.deleteItemsTitle, role: .destructive) {
+                    let ids = searchViewModel.selectedItems
+                    
+                    exitEditMode()
+                    
+                    Task {
+                        await searchViewModel.deleteSearchViewItems(for: ids)
+                    }
+                }
+            } message: {
+                Text(searchViewModel.deleteItemsMessage)
             }
         }
     }
@@ -307,26 +317,9 @@ struct SearchView: View {
             Menu {
                 Picker(
                     "Move to...",
-                    selection: Binding(
-                        get: { searchViewModel.selectedMealType },
-                        set: { newMealType in
-                            let ids = searchViewModel.selectedItems
-                            let foodsToMove = searchViewModel
-                                .favoriteFoods.filter {
-                                    ids.contains($0.searchFoodId)
-                                }
-                            
-                            exitEditMode()
-                            
-                            Task {
-                                await searchViewModel
-                                    .transferBookmarks(
-                                        for: foodsToMove,
-                                        to: newMealType
-                                    )
-                            }
-                        }
-                    )
+                    selection: searchViewModel.moveSelectedBookmarksBinding {
+                        exitEditMode()
+                    }
                 ) {
                     ForEach(MealType.allCases, id: \.self) { meal in
                         Text(meal.rawValue).tag(meal)
@@ -368,21 +361,6 @@ struct SearchView: View {
         }
     }
     
-    // MARK: - Delete Button
-    @ViewBuilder
-    private var deleteButton: some View {
-        if !searchViewModel.selectedItems.isEmpty {
-            Button(role: .destructive) {
-                searchViewModel.showDeleteHistoryAlert = true
-            } label: {
-                Label(
-                    "Delete (\(searchViewModel.selectedItems.count))",
-                    systemImage: "trash"
-                )
-            }
-        }
-    }
-    
     // MARK: - UI Helper
     private func enterEditMode() {
         withAnimation {
@@ -408,16 +386,6 @@ struct SearchView: View {
         }
         
         searchViewModel.selectedItems.removeAll()
-    }
-    
-    private func deleteSelectedHistory() {
-        let ids = searchViewModel.selectedItems
-        
-        exitEditMode()
-        
-        Task {
-            await searchViewModel.deleteSearchViewItems(for: ids)
-        }
     }
 }
 

@@ -22,12 +22,13 @@ struct FoodSearchActions: View {
         if isContextMenu {
             if isBookmarked {
                 moveToMealTypeButton
-                bookmarkButton
-            } else {
-                bookmarkButton
             }
-            Divider()
-            deleteItemsButton
+            bookmarkButton
+            
+            if canDelete {
+                Divider()
+                deleteItemsButton
+            }
         } else if isLeading {
             addToDiaryButton
         } else {
@@ -99,18 +100,7 @@ struct FoodSearchActions: View {
             Menu {
                 Picker(
                     "Move to...",
-                    selection: Binding(
-                        get: { searchViewModel.selectedMealType },
-                        set: { newMealType in
-                            Task {
-                                await searchViewModel
-                                    .transferBookmarks(
-                                        for: [food],
-                                        to: newMealType
-                                    )
-                            }
-                        }
-                    )
+                    selection: searchViewModel.moveBookmarkBinding(for: food)
                 ) {
                     ForEach(MealType.allCases, id: \.self) { meal in
                         Text(meal.rawValue).tag(meal)
@@ -119,6 +109,12 @@ struct FoodSearchActions: View {
             } label: {
                 Label("Meal Type", systemImage: "fork.knife")
             }
+        }
+    }
+    
+    private var canDelete: Bool {
+        isBookmarked || searchViewModel.historyFoods.contains {
+            $0.searchFoodId == food.searchFoodId
         }
     }
 }

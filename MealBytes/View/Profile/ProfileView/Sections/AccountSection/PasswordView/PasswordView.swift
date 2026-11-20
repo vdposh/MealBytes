@@ -20,7 +20,7 @@ struct PasswordView: View {
             }
             .alert(
                 passwordViewModel.alertTitle,
-                isPresented: passwordAlertBinding
+                isPresented: passwordViewModel.passwordAlertBinding
             ) {
                 alertActions
             } message: {
@@ -92,13 +92,6 @@ struct PasswordView: View {
                 .disabled(!passwordViewModel.isFormValid)
             }
         }
-    }
-    
-    private var passwordAlertBinding: Binding<Bool> {
-        Binding(
-            get: { passwordViewModel.showAlert },
-            set: { if !$0 { passwordViewModel.showAlert = false } }
-        )
     }
     
     @ViewBuilder
