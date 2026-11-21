@@ -9,26 +9,28 @@ import SwiftUI
 
 struct MealHeaderView: View {
     @Bindable var mainViewModel: MainViewModel
-    
+
     let mealType: MealType
     let title: String
     let calories: Double
     let fat: Double
     let protein: Double
     let carbohydrate: Double
-    
+
     private let formatter = FoodListFormatter()
-    
+
     private var formattedFoodList: String {
         let items = mainViewModel.filteredItems(for: mealType)
         let uniqueFoodNames = items.map { $0.foodName }.uniqueOrdered()
-        
+
         return formatter.format(foodNames: uniqueFoodNames)
     }
-    
+
     var body: some View {
         Section {
-            addFood
+            if !mainViewModel.isEditingActive {
+                addFood
+            }
             foodItemsList
         } header: {
             headerContent
@@ -49,13 +51,13 @@ struct MealHeaderView: View {
             Text(mainViewModel.clearMealTypeAlertMessage)
         }
     }
-    
+
     // MARK: - Add Food
     @ViewBuilder
     private var addFood: some View {
         let isExpanded = mainViewModel.isExpanded(for: mealType)
         let hasItems = mainViewModel.hasItems(for: mealType)
-        
+
         Button {
             if isExpanded {
                 mainViewModel.navigateToSearch(for: mealType)
@@ -73,7 +75,7 @@ struct MealHeaderView: View {
         }
         .listRowInsets(.trailing, 0)
     }
-    
+
     private var addText: some View {
         Text("Add Food")
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -98,13 +100,13 @@ struct MealHeaderView: View {
                 }
             }
     }
-    
+
     private var collapsedContent: some View {
         VStack(alignment: .leading) {
             Text(mainViewModel.entryCountText(for: mealType))
                 .fontWeight(.semibold)
                 .foregroundStyle(Color.primary)
-            
+
             Text(formattedFoodList)
                 .foregroundStyle(Color.secondary)
         }
@@ -112,13 +114,13 @@ struct MealHeaderView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.trailing)
     }
-    
+
     // MARK: - Food Items
     @ViewBuilder
     private var foodItemsList: some View {
         if mainViewModel.isExpanded(for: mealType) {
             let items = mainViewModel.filteredItems(for: mealType)
-            
+
             if mainViewModel.isChangingDate {
                 ForEach(items.indices, id: \.self) { index in
                     let item = items[index]
@@ -131,17 +133,16 @@ struct MealHeaderView: View {
             }
         }
     }
-    
+
     @ViewBuilder
     private func foodRow(for item: MealItem) -> some View {
         FoodItemRow(
             mealItem: item,
             mealType: mealType,
+            isEditingActive: mainViewModel.isEditingActive,
             energyUnit: mainViewModel.energyUnit,
             formattedText: mainViewModel.formattedMealText(for: item),
-            onSelect: {
-                mainViewModel.selectedFoodItem = item
-            },
+            onSelect: { mainViewModel.selectedFoodItem = item },
             onDate: { mainViewModel.prepareDateMove(for: item) },
             onMove: { mainViewModel.moveMealItem(item, to: $0) },
             onDelete: {
@@ -167,21 +168,25 @@ struct MealHeaderView: View {
             )
         }
     }
-    
+
     // MARK: - Header
     @ViewBuilder
     private var headerContent: some View {
-        HeaderButtonView(
-            title: title,
-            calories: calories,
-            fat: fat,
-            carbs: carbohydrate,
-            protein: protein,
-            hasItems: mainViewModel.hasItems(for: mealType),
-            isExpanded: mainViewModel.isExpanded(for: mealType),
-            showNutrients: true
-        ) {
-            mainViewModel.expandedSections[mealType]?.toggle()
+        let hasItems = mainViewModel.hasItems(for: mealType)
+
+        if !mainViewModel.isEditingActive || hasItems {
+            HeaderButtonView(
+                title: title,
+                calories: calories,
+                fat: fat,
+                carbs: carbohydrate,
+                protein: protein,
+                hasItems: hasItems && !mainViewModel.isEditingActive,
+                isExpanded: mainViewModel.isExpanded(for: mealType),
+                showNutrients: true
+            ) {
+                mainViewModel.expandedSections[mealType]?.toggle()
+            }
         }
     }
 }

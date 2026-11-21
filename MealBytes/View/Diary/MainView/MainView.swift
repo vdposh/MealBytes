@@ -8,18 +8,26 @@
 import SwiftUI
 
 struct MainView: View {
+    @State private var editModeState: EditMode = .inactive
     @Bindable var mainViewModel: MainViewModel
-    
+
     var body: some View {
         mainViewContentBody
-            .navigationTitle("Diary")
+            .navigationTitle(mainViewModel.navigationTitle)
             .navigationSubtitle(mainViewModel.date.formattedWeekdayDate())
-            .toolbarTitleDisplayMode(.inlineLarge)
+            .environment(\.editMode, $editModeState)
+            .toolbarTitleDisplayMode(
+                editModeState.isEditing ? .inline : .inlineLarge
+            )
             .toolbar {
                 mainViewToolbar
             }
-            .toolbarRole(.browser)
+            .toolbarRole(editModeState.isEditing ? .automatic : .browser)
             .safeAreaPadding(.top)
+            .toolbar(
+                editModeState.isEditing ? .hidden : .visible,
+                for: .tabBar
+            )
             .alert(
                 mainViewModel.clearDayAlertTitle,
                 isPresented: $mainViewModel.showClearDayAlert
@@ -33,17 +41,28 @@ struct MainView: View {
             .onChange(of: mainViewModel.date) {
                 mainViewModel.scrollToTop()
             }
+            .onChange(of: mainViewModel.selectedItems) {
+                withAnimation {
+                    mainViewModel.refreshSelectAllState()
+                }
+            }
+            .onChange(of: editModeState) {
+                withAnimation {
+                    mainViewModel.isEditingActive = editModeState.isEditing
+                }
+            }
             .task {
                 await mainViewModel.loadMainData()
             }
     }
-    
+
     private var mainViewContentBody: some View {
-        Form {
+        List(selection: mainViewModel.selectedItemsBinding) {
             goalsSection
             mealSection
             nutrientTotalsButtonView
         }
+        .disabled(mainViewModel.showDeleteDialog)
         .sheet(isPresented: $mainViewModel.showGoals) {
             NavigationStack {
                 GoalsView(goalsViewModel: mainViewModel.goalsViewModel)
@@ -80,12 +99,24 @@ struct MainView: View {
                 )
             }
         }
-        .sheet(isPresented: $mainViewModel.showItemDatePicker) {
+        .sheet(
+            isPresented: $mainViewModel.showItemDatePicker,
+            onDismiss: {
+                mainViewModel.isMovingSelectedItemsByDate = false
+            }
+        ) {
             DatePickerSheet(
                 selectedDate: $mainViewModel.itemMoveDate,
                 isPresented: $mainViewModel.showItemDatePicker,
                 onConfirm: {
-                    if let item = mainViewModel.itemToMove {
+                    if mainViewModel.isMovingSelectedItemsByDate {
+                        mainViewModel.moveSelectedItemsToDate(
+                            to: mainViewModel.itemMoveDate
+                        )
+                        withAnimation {
+                            editModeState = .inactive
+                        }
+                    } else if let item = mainViewModel.itemToMove {
                         mainViewModel
                             .moveMealItem(
                                 item,
@@ -102,14 +133,14 @@ struct MainView: View {
             )
         }
     }
-    
+
     @ViewBuilder
     private var goalsSection: some View {
-        if mainViewModel.displayGoals {
+        if mainViewModel.displayGoals && !editModeState.isEditing {
             GoalsSection(mainViewModel: mainViewModel)
         }
     }
-    
+
     private var mealSection: some View {
         ForEach(MealType.allCases, id: \.self) { mealType in
             MealSectionView(
@@ -118,34 +149,52 @@ struct MainView: View {
             )
         }
     }
-    
+
+    @ViewBuilder
     private var nutrientTotalsButtonView: some View {
-        Section {
-            Button {
-                mainViewModel.showNutrientTotals = true
-            } label: {
-                Text("Nutrient Totals")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .overlay(alignment: .leading) {
-                        Image(systemName: "text.rectangle.page")
-                            .imageScale(.large)
-                            .fontWeight(.semibold)
-                        
-                    }
+        if !editModeState.isEditing {
+            Section {
+                Button {
+                    mainViewModel.showNutrientTotals = true
+                } label: {
+                    Text("Nutrient Totals")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .overlay(alignment: .leading) {
+                            Image(systemName: "text.rectangle.page")
+                                .imageScale(.large)
+                                .fontWeight(.semibold)
+                        }
+                }
+                .padding(.vertical)
+                .padding(.horizontal, UIScreen.horizontalPadding(focused: true))
+                .glassEffect(.regular.interactive())
             }
-            .padding(.vertical)
-            .padding(.horizontal, UIScreen.horizontalPadding(focused: true))
-            .glassEffect(.regular.interactive())
+            .listRowInsets(.vertical, 0)
+            .listSectionMargins(.horizontal, 0)
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
         }
-        .listRowInsets(.vertical, 0)
-        .listSectionMargins(.horizontal, 0)
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
     }
-    
+
+    // MARK: - Toolbar
     @ToolbarContentBuilder
     private var mainViewToolbar: some ToolbarContent {
+        if editModeState.isEditing {
+            cancelEditButton
+            editOverflowMenu
+            selectAllButton
+            deleteItemsButton
+        } else {
+            todayButton
+            calendarButton
+            viewingOverflowMenu
+        }
+    }
+
+    // MARK: - Viewing Buttons
+    @ToolbarContentBuilder
+    private var todayButton: some ToolbarContent {
         if !mainViewModel.isTodaySelected {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Today") {
@@ -154,9 +203,12 @@ struct MainView: View {
                 .fontWeight(.medium)
             }
         }
-        
+    }
+
+    @ToolbarContentBuilder
+    private var calendarButton: some ToolbarContent {
         ToolbarSpacer(.fixed, placement: .topBarTrailing)
-        
+
         ToolbarItem(placement: .topBarTrailing) {
             Button {
                 mainViewModel.showDatePicker.toggle()
@@ -167,18 +219,123 @@ struct MainView: View {
                 DatePickerView(mainViewModel: mainViewModel)
             }
         }
-        
+    }
+
+    @ToolbarContentBuilder
+    private var viewingOverflowMenu: some ToolbarContent {
         if mainViewModel.hasMealItems {
             ToolbarOverflowMenu {
                 Button("Select", systemImage: "checkmark.circle") {
-                    
+                    withAnimation {
+                        editModeState = .active
+                        mainViewModel.expandAllSections()
+                    }
                 }
-                
+
                 Divider()
-                
-                Button("Clear Day", systemImage: "trash", role: .destructive) {
+
+                Button(
+                    "Clear Day",
+                    systemImage: "trash",
+                    role: .destructive
+                ) {
                     mainViewModel.showClearDayAlert = true
                 }
+            }
+        }
+    }
+
+    // MARK: - Editing Buttons
+    @ToolbarContentBuilder
+    private var cancelEditButton: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            Button("Cancel") {
+                withAnimation {
+                    editModeState = .inactive
+                }
+
+                mainViewModel.exitSelectionMode()
+            }
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var editOverflowMenu: some ToolbarContent {
+        ToolbarOverflowMenu {
+            Button("Date", systemImage: "calendar") {
+                mainViewModel.prepareDateMoveForSelectedItems()
+            }
+
+            Menu {
+                Picker(
+                    "Move to...",
+                    selection: mainViewModel.mealTypeSelectionBinding {
+                        withAnimation {
+                            editModeState = .inactive
+                        }
+                    }
+                ) {
+                    ForEach(MealType.allCases, id: \.self) { meal in
+                        Text(meal.rawValue).tag(meal as MealType?)
+                    }
+                }
+            } label: {
+                Label("Meal Type", systemImage: "fork.knife")
+            }
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var selectAllButton: some ToolbarContent {
+        if mainViewModel.isAllSelected {
+            ToolbarItem(placement: .bottomBar) {
+                Button("Deselect All") {
+                    mainViewModel.selectedItems.subtract(
+                        mainViewModel.currentDayItemIDs
+                    )
+                }
+                .fontWeight(.medium)
+            }
+        } else {
+            ToolbarItem(placement: .bottomBar) {
+                Button("Select All") {
+                    mainViewModel.selectedItems.formUnion(
+                        mainViewModel.currentDayItemIDs
+                    )
+                }
+                .fontWeight(.medium)
+            }
+        }
+
+        ToolbarSpacer(.flexible, placement: .bottomBar)
+    }
+
+    @ToolbarContentBuilder
+    private var deleteItemsButton: some ToolbarContent {
+        ToolbarItem(placement: .bottomBar) {
+            Button {
+                mainViewModel.showDeleteDialog = true
+            } label: {
+                Image(systemName: "trash")
+            }
+            .transaction { $0.animation = nil }
+            .disabled(mainViewModel.selectedItems.isEmpty)
+            .confirmationDialog(
+                "",
+                isPresented: $mainViewModel.showDeleteDialog
+            ) {
+                Button(
+                    mainViewModel.selectedItemsDeleteTitle,
+                    role: .destructive
+                ) {
+                    mainViewModel.deleteSelectedItems()
+
+                    withAnimation {
+                        editModeState = .inactive
+                    }
+                }
+            } message: {
+                Text(mainViewModel.selectedItemsDeleteMessage)
             }
         }
     }

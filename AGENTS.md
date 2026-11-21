@@ -13,6 +13,7 @@
 ## Architecture and state
 
 - Keep view layout and presentation in SwiftUI views. Put data loading, persistence, calculations, selection state, and mutations in the relevant view model.
+- Move UI text and small view-facing helper properties out of views and into the relevant view model's `// MARK: - UI Helper` section. This includes navigation titles, button titles, selection count labels, and computed bindings or other small values used to keep view code concise. Views should consume these values instead of formatting the text or embedding that helper logic inline.
 - Follow existing dependency injection patterns: view models commonly depend on protocols such as `FirebaseFirestoreProtocol`, `FirebaseAuthProtocol`, and `FatSecretManagerProtocol`.
 - Preserve optimistic UI updates where an existing flow updates observable state before or alongside a Firestore write. Keep failures logged with the existing `Logger` categories and avoid silently changing the persistence contract.
 - When async work updates observable UI state, follow nearby code's main-actor handling. Do not introduce unstructured tasks without a clear lifecycle or cancellation need.

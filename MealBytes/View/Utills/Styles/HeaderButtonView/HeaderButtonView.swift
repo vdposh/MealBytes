@@ -53,6 +53,7 @@ struct HeaderButtonView: View {
                 }
                 .contentShape(Rectangle())
             }
+            .disabled(!hasItems)
             .buttonStyle(InvisibleButtonStyle())
         } else {
             HStack {

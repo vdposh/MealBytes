@@ -10,6 +10,7 @@ import SwiftUI
 struct FoodItemRow: View {
     let mealItem: MealItem
     let mealType: MealType
+    let isEditingActive: Bool
     let energyUnit: EnergyUnit
     let formattedText: String
     let onSelect: () -> Void
@@ -19,7 +20,9 @@ struct FoodItemRow: View {
     
     var body: some View {
         Button {
-            onSelect()
+            if !isEditingActive {
+                onSelect()
+            }
         } label: {
             FoodItemView(
                 foodName: mealItem.foodName,
@@ -31,14 +34,17 @@ struct FoodItemRow: View {
             )
         }
         .contextMenu {
-            FoodItemActions(
-                mealItem: mealItem,
-                onDate: onDate,
-                onMove: onMove,
-                onDelete: onDelete,
-                isContextMenu: true
-            )
+            if !isEditingActive {
+                FoodItemActions(
+                    mealItem: mealItem,
+                    onDate: onDate,
+                    onMove: onMove,
+                    onDelete: onDelete,
+                    isContextMenu: true
+                )
+            }
         }
+        .tag(mealItem.id)
     }
 }
 

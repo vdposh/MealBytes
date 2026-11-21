@@ -14,7 +14,7 @@ protocol MainViewModelProtocol {
     var displayGoals: Bool { get }
     var energyUnit: EnergyUnit { get }
     var intakeSource: String { get }
-    
+
     func loadMainData() async
     func saveCurrentIntakeMainView(source: String) async
     func setDisplayGoals(_ display: Bool) async
@@ -41,6 +41,8 @@ final class MainViewModel {
         }
     }
     var mealItemsByDate: [String: [MealType: [MealItem]]] = [:]
+    var selectedItems = Set<MealItem.ID>()
+    var isAllSelected: Bool = false
     var nutrientSummaries: [NutrientType: Double]
     var expandedSections: [MealType: Bool] = [:]
     var energyUnit: EnergyUnit = .kcal
@@ -57,13 +59,16 @@ final class MainViewModel {
     var displayGoals: Bool = true
     var showNutrientTotals: Bool = false
     var showClearDayAlert: Bool = false
+    var showDeleteDialog: Bool = false
     var showClearMealTypeAlert: Bool = false
     var isExpanded: Bool = false
     var isChangingDate: Bool = false
     var isTodaySelected: Bool = true
-    
+    var isEditingActive: Bool = false
+    var isMovingSelectedItemsByDate: Bool = false
+
     @ObservationIgnored let calendar = Calendar.current
-    
+
     @ObservationIgnored private let firestore:
     FirebaseFirestoreProtocol = FirebaseFirestore()
     @ObservationIgnored lazy var searchViewModel:
@@ -76,20 +81,20 @@ final class MainViewModel {
         personalIntakeViewModel: PersonalIntakeViewModel(mainViewModel: self),
         customIntakeViewModel: CustomIntakeViewModel(mainViewModel: self)
     )
-    
+
     @ObservationIgnored private var dateChangeTask: Task<Void, Never>?
-    
+
     init() {
         var summaries = [NutrientType: Double]()
         var sections = [MealType: Bool]()
-        
+
         NutrientType.allCases.forEach { summaries[$0] = 0.0 }
         MealType.allCases.forEach { sections[$0] = true }
-        
+
         self.nutrientSummaries = summaries
         self.expandedSections = sections
     }
-    
+
     // MARK: - Load Main Data
     func loadMainData() async {
         async let mealItemsTask: () = loadMealItemsMainView()
@@ -97,7 +102,7 @@ final class MainViewModel {
         async let energyUnitTask: () = loadEnergyUnitMainView()
         async let intakeTask: () = loadIntakeMainView()
         async let bookmarksTask: () = searchViewModel.loadSearchViewData()
-        
+
         _ = await (
             mealItemsTask,
             displayGoalsTask,
@@ -105,28 +110,28 @@ final class MainViewModel {
             bookmarksTask,
             energyUnitTask
         )
-        
+
         await goalsViewModel.loadGoalsData()
-        
+
         await MainActor.run {
             self.nutrientTargets = computeNutrientTargets(for: intakeSource)
         }
     }
-    
+
     // MARK: - Load Meal Item
     private func loadMealItemsMainView() async {
         do {
             let mealItems = try await firestore.loadMealItemsFirestore()
-            
+
             await MainActor.run {
                 var grouped: [String: [MealType: [MealItem]]] = [:]
-                
+
                 for item in mealItems {
                     let key = dateKey(for: item.date)
                     grouped[key, default: [:]][item.mealType, default: []]
                         .append(item)
                 }
-                
+
                 self.mealItemsByDate = grouped
                 recalculateNutrients(for: date)
             }
@@ -135,7 +140,17 @@ final class MainViewModel {
                 .error("loadMealItems failed: \(error.localizedDescription)")
         }
     }
-    
+
+    func resetMainState() {
+        isEditingActive = false
+        selectedMealType = nil
+
+        exitSelectionMode()
+        expandAllSections()
+        setDate(Date())
+        goalsViewModel.clearGoalsView()
+    }
+
     // MARK: - Add Meal Item
     func addMealItemMainView(
         _ item: MealItem,
@@ -145,10 +160,10 @@ final class MainViewModel {
         let key = dateKey(for: date)
         mealItemsByDate[key, default: [:]][mealType, default: []].append(item)
         expandedSections[mealType] = true
-        
+
         recalculateNutrients(for: date)
     }
-    
+
     // MARK: - Update Meal Item
     func updateMealItemMainView(
         _ updatedItem: MealItem,
@@ -157,15 +172,15 @@ final class MainViewModel {
     ) {
         let key = dateKey(for: date)
         guard var items = mealItemsByDate[key]?[mealType] else { return }
-        
+
         if let index = items.firstIndex(where: { $0.id == updatedItem.id }) {
             items[index] = updatedItem
             mealItemsByDate[key]?[mealType] = items
         }
-        
+
         recalculateNutrients(for: date)
     }
-    
+
     // MARK: - Move Meal Item
     func moveMealItem(
         _ item: MealItem,
@@ -174,15 +189,15 @@ final class MainViewModel {
     ) {
         let targetMealType = newMealType ?? item.mealType
         let targetDate = newDate ?? item.date
-        
+
         guard targetMealType != item.mealType ||
                 !calendar.isDate(targetDate, inSameDayAs: item.date) else {
             return
         }
-        
+
         let oldKey = dateKey(for: item.date)
         let newKey = dateKey(for: targetDate)
-        
+
         let updatedItem = MealItem(
             id: item.id,
             foodId: item.foodId,
@@ -196,7 +211,7 @@ final class MainViewModel {
             mealType: targetMealType,
             createdAt: Date()
         )
-        
+
         withAnimation {
             mealItemsByDate[oldKey]?[item.mealType]?
                 .removeAll { $0.id == item.id }
@@ -204,12 +219,12 @@ final class MainViewModel {
                 .append(updatedItem)
             expandedSections[targetMealType] = true
         }
-        
+
         if calendar.isDate(targetDate, inSameDayAs: date) ||
             calendar.isDate(item.date, inSameDayAs: date) {
             recalculateNutrients(for: date)
         }
-        
+
         Task {
             do {
                 try await firestore.updateMealItemFirestore(updatedItem)
@@ -219,13 +234,26 @@ final class MainViewModel {
             }
         }
     }
-    
+
     func prepareDateMove(for item: MealItem) {
         itemToMove = item
         itemMoveDate = item.date
         showItemDatePicker = true
     }
-    
+
+    func moveSelectedItemsToDate(to date: Date) {
+        let items = selectedMealItems
+        isMovingSelectedItemsByDate = false
+        exitSelectionMode()
+        items.forEach { moveMealItem($0, date: date) }
+    }
+
+    func moveSelectedItems(to mealType: MealType) {
+        let items = selectedMealItems
+        exitSelectionMode()
+        items.forEach { moveMealItem($0, to: mealType) }
+    }
+
     // MARK: - Delete Meal Item
     func deleteMealItemMainView(
         with id: UUID,
@@ -237,14 +265,14 @@ final class MainViewModel {
         let key = dateKey(for: targetDate)
         let itemToDelete = mealItemsByDate[key]?[mealType]?
             .first(where: { $0.id == id })
-        
+
         let update = {
             self.mealItemsByDate[key]?[mealType]?.removeAll { $0.id == id }
             if self.calendar.isDate(targetDate, inSameDayAs: self.date) {
                 self.recalculateNutrients(for: self.date)
             }
         }
-        
+
         if animated {
             withAnimation {
                 update()
@@ -252,10 +280,10 @@ final class MainViewModel {
         } else {
             update()
         }
-        
+
         Task {
             guard let itemToDelete else { return }
-            
+
             do {
                 try await firestore.deleteMealItemFirestore(itemToDelete)
             } catch {
@@ -266,17 +294,29 @@ final class MainViewModel {
             }
         }
     }
-    
+
+    func deleteSelectedItems() {
+        let items = selectedMealItems
+        exitSelectionMode()
+        items.forEach {
+            deleteMealItemMainView(
+                with: $0.id,
+                for: $0.mealType,
+                on: $0.date
+            )
+        }
+    }
+
     // MARK: - Clear Day
     func clearDay() {
         let dateToClear = date
         let key = dateKey(for: dateToClear)
-        
+
         withAnimation {
             mealItemsByDate.removeValue(forKey: key)
             recalculateNutrients(for: date)
         }
-        
+
         Task {
             do {
                 try await firestore.deleteMealItemsFirestore(on: dateToClear)
@@ -286,19 +326,19 @@ final class MainViewModel {
             }
         }
     }
-    
+
     // MARK: - Clear Meal Type
     func clearMealType(_ mealType: MealType) {
         let dateToClear = date
         let key = dateKey(for: dateToClear)
-        
+
         let itemsToDelete = filteredMealItems(for: mealType, on: dateToClear)
-        
+
         withAnimation {
             mealItemsByDate[key]?[mealType] = []
             recalculateNutrients(for: date)
         }
-        
+
         Task {
             do {
                 for item in itemsToDelete {
@@ -310,7 +350,7 @@ final class MainViewModel {
             }
         }
     }
-    
+
     // MARK: - Load Goals Disabled
     private func loadDisplayGoalsMainView() async {
         do {
@@ -325,13 +365,13 @@ final class MainViewModel {
                 )
         }
     }
-    
+
     // MARK: - Set Goals Disabled
     func setDisplayGoals(_ display: Bool) async {
         await MainActor.run {
             displayGoals = display
         }
-        
+
         do {
             try await firestore.saveDisplayGoalsFirestore(display)
         } catch {
@@ -339,7 +379,7 @@ final class MainViewModel {
                 .error("setDisplayGoals failed: \(error.localizedDescription)")
         }
     }
-    
+
     // MARK: - Load Energy Unit
     private func loadEnergyUnitMainView() async {
         do {
@@ -354,14 +394,14 @@ final class MainViewModel {
                 )
         }
     }
-    
+
     // MARK: - Set Energy Unit
     func setEnergyUnit(_ unit: EnergyUnit) async {
         await MainActor.run {
             energyUnit = unit
             goalsViewModel.energyUnitChanged(to: unit)
         }
-        
+
         do {
             try await firestore.saveEnergyUnitFirestore(unit.rawValue)
         } catch {
@@ -369,12 +409,12 @@ final class MainViewModel {
                 .error("setEnergyUnit failed: \(error.localizedDescription)")
         }
     }
-    
+
     // MARK: - Load Intake
     private func loadIntakeMainView() async {
         do {
             let current = try await firestore.loadCurrentIntakeFirestore()
-            
+
             await MainActor.run {
                 self.intakeSource = current.source
             }
@@ -385,16 +425,16 @@ final class MainViewModel {
                 )
         }
     }
-    
+
     // MARK: - Save Current Intake
     func saveCurrentIntakeMainView(source: String) async {
         do {
             let intakeData = CurrentIntake(source: source)
-            
+
             try await firestore.saveCurrentIntakeFirestore(intakeData)
-            
+
             let newTargets = computeNutrientTargets(for: source)
-            
+
             await MainActor.run {
                 self.intakeSource = source
                 self.nutrientTargets = newTargets
@@ -406,24 +446,24 @@ final class MainViewModel {
                 )
         }
     }
-    
+
     // MARK: - Current Intake
     private func computeNutrientTargets(
         for source: String
     ) -> NutrientTargets {
         goalsViewModel.nutrientTargets(for: source)
     }
-    
+
     // MARK: - Calculation
     func calorieProgress() -> Double? {
         guard nutrientTargets.calories > 0 else { return nil }
         let calories = totalCalories()
         return calories / nutrientTargets.calories
     }
-    
+
     func macroProgress(for type: NutrientType) -> Double? {
         let current = totalNutrients()
-        
+
         switch type {
         case .fat:
             guard nutrientTargets.fat > 0 else { return nil }
@@ -438,10 +478,10 @@ final class MainViewModel {
             return nil
         }
     }
-    
+
     func totalCalories(for mealType: MealType? = nil) -> Double {
         let types: [MealType] = mealType.map { [$0] } ?? MealType.allCases
-        
+
         return types.reduce(0) { sum, type in
             let items = filteredMealItems(for: type, on: date)
             let typeTotal = items.reduce(0) {
@@ -450,14 +490,14 @@ final class MainViewModel {
             return sum + Double(typeTotal)
         }
     }
-    
+
     func totalNutrients(for mealType: MealType? = nil) -> (
         fat: Double,
         carbs: Double,
         protein: Double
     ) {
         let types: [MealType] = mealType.map { [$0] } ?? MealType.allCases
-        
+
         return types.reduce((0, 0, 0)) { result, type in
             let items = filteredMealItems(for: type, on: date)
             let typeTotal = items.reduce((0, 0, 0)) { partialResult, item in
@@ -474,12 +514,12 @@ final class MainViewModel {
             )
         }
     }
-    
+
     // MARK: - Calculation (Nutrients)
     private func recalculateNutrients(for date: Date) {
         let key = dateKey(for: date)
         let dayItems = mealItemsByDate[key] ?? [:]
-        
+
         nutrientSummaries = dayItems.values.reduce(
             into: [NutrientType: Double]()
         ) { result, mealList in
@@ -490,7 +530,7 @@ final class MainViewModel {
             }
         }
     }
-    
+
     func macroDistribution(
         from summary: [NutrientType: Double]
     ) -> [NutrientType: Int] {
@@ -500,9 +540,9 @@ final class MainViewModel {
             (.protein, summary[.protein] ?? 0)
         ]
         let total = values.reduce(0) { $0 + $1.1 }
-        
+
         guard total > 0 else { return [:] }
-        
+
         let sorted = values.sorted { $0.1 > $1.1 }
         let first = sorted[0]
         let second = sorted[1]
@@ -515,10 +555,10 @@ final class MainViewModel {
             second.0: secondPercent,
             third.0: thirdPercent
         ]
-        
+
         return result
     }
-    
+
     // MARK: - Filter Meal Items
     func filteredMealItems(
         for mealType: MealType,
@@ -527,19 +567,19 @@ final class MainViewModel {
         let key = dateKey(for: date)
         return mealItemsByDate[key]?[mealType] ?? []
     }
-    
+
     var hasMealItems: Bool {
         let key = dateKey(for: date)
         return !(mealItemsByDate[key]?.values.allSatisfy(\.isEmpty) ?? true)
     }
-    
+
     func hasMealItemsForMealType(
         for mealType: MealType,
         on date: Date
     ) -> Bool {
         !filteredMealItems(for: mealType, on: date).isEmpty
     }
-    
+
     // MARK: - Filtered Nutrients
     var filteredNutrientValues: [NutrientValue] {
         NutrientValueProvider().fromSummary(
@@ -547,20 +587,20 @@ final class MainViewModel {
             energyUnit: energyUnit
         )
     }
-    
+
     func formattedMealText(for mealItem: MealItem) -> String {
         let formattedAmount = mealItem.amount.asDecimal()
         let measurement = mealItem.measurementDescription
         let servingSize = mealItem.nutrients[.servingSize] ?? 0
         let amountValue = mealItem.amount
-        
+
         if formattedAmount.isEmpty || amountValue == 0 {
             if measurement == "g" {
                 return "grams"
             }
             return measurement
         }
-        
+
         let displayMeasurement: String
         if measurement == "g" {
             displayMeasurement = "g"
@@ -571,84 +611,75 @@ final class MainViewModel {
         } else {
             displayMeasurement = measurement.pluralized(for: amountValue)
         }
-        
+
         let unit = mealItem.metricServingUnit.isEmpty
         ? mealItem.portionUnit
         : mealItem.metricServingUnit
-        
+
         if servingSize == 0 {
             return "\(formattedAmount) \(displayMeasurement)"
         }
-        
+
         if measurement == "g" || measurement == "ml" {
             return "\(formattedAmount) \(measurement)"
         }
-        
+
         if measurement == unit {
             return "\(formattedAmount) \(displayMeasurement)"
         }
-        
+
         let totalSize = servingSize * amountValue
         return "\(formattedAmount) \(displayMeasurement) (\(totalSize.asDecimal()) \(unit))"
     }
-    
+
     // MARK: - Date
     private func dateKey(for date: Date) -> String {
         date.formatted(.iso8601.year().month().day())
     }
-    
+
     private func handleDateChange(from oldDate: Date, to newDate: Date) {
         guard !calendar.isDate(oldDate, inSameDayAs: newDate) else { return }
-        
+
         recalculateNutrients(for: newDate)
         expandAllSections()
         isExpanded = false
     }
-    
+
     func setDate(_ newDate: Date) {
         guard !calendar.isDate(date, inSameDayAs: newDate) else { return }
-        
+
         triggerDateChangeLock()
-        
+
         withAnimation {
             date = newDate
         }
-        
+
         refreshDay()
     }
-    
+
     private func triggerDateChangeLock() {
         dateChangeTask?.cancel()
         isChangingDate = true
-        
+
         dateChangeTask = Task {
             try? await Task.sleep(for: .seconds(0.35))
             guard !Task.isCancelled else { return }
-            
+
             self.isChangingDate = false
         }
     }
-    
+
     func refreshDay() {
         isTodaySelected = calendar.isDateInToday(date)
     }
-    
+
     // MARK: - Expand and Close sections
     func expandAllSections() {
         expandedSections.keys.forEach { key in
             expandedSections[key] = true
         }
     }
-    
-    // MARK: - Reset State
-    func resetMainState() {
-        selectedMealType = nil
-        
-        expandAllSections()
-        setDate(Date())
-        goalsViewModel.clearGoalsView()
-    }
-    
+
     // MARK: - Alert
     var clearDayAlertTitle: String {
         "Clear Day"
@@ -657,7 +688,7 @@ final class MainViewModel {
     var clearDayAlertMessage: String {
         "Delete all food logs for \(formattedDateForAlert())?"
     }
-    
+
     func formattedDateForAlert() -> String {
         switch date.relativeDay {
         case .none:
@@ -675,7 +706,7 @@ final class MainViewModel {
         guard let mealTypeToClear else { return "" }
         return "Delete all entries in \(mealTypeToClear.rawValue)"
     }
-    
+
     // MARK: - UI Helper
     func scrollToTop() {
         guard let windowScene = UIApplication
@@ -684,28 +715,106 @@ final class MainViewModel {
             .windows.first?.rootViewController?.view else {
             return
         }
-        
+
         rootView.findScrollView()?.scrollToTop()
     }
-    
+
+    var navigationTitle: String {
+        guard isEditingActive else { return "Diary" }
+
+        let count = selectedItems.count
+        guard count > 0 else { return "Select Foods" }
+        return "\(count) \(count == 1 ? "item" : "items")"
+    }
+
+    var selectedItemsDeleteTitle: String {
+        let count = selectedItems.count
+        return "Delete \(count) \(count == 1 ? "item" : "items")"
+    }
+
+    var selectedItemsDeleteMessage: String {
+        "The selected food log\(selectedItems.count == 1 ? "" : "s") will be deleted"
+    }
+
+    func mealTypeSelectionBinding(
+        onExitEditMode: @escaping () -> Void
+    ) -> Binding<MealType?> {
+        Binding(
+            get: {
+                let selectedMealTypes = Set(
+                    self.selectedMealItems.map(\.mealType)
+                )
+                guard selectedMealTypes.count == 1 else { return nil }
+                return selectedMealTypes.first
+            },
+            set: { newMealType in
+                guard let newMealType else { return }
+                self.moveSelectedItems(to: newMealType)
+                onExitEditMode()
+            }
+        )
+    }
+
+    var selectedItemsBinding: Binding<Set<MealItem.ID>> {
+        Binding(
+            get: { self.selectedItems },
+            set: { newValue in
+                withAnimation {
+                    self.selectedItems = newValue
+                }
+            }
+        )
+    }
+
+    var currentDayItemIDs: Set<MealItem.ID> {
+        Set(MealType.allCases.flatMap { filteredItems(for: $0).map(\.id) })
+    }
+
+    var areAllItemsSelected: Bool {
+        !currentDayItemIDs.isEmpty && currentDayItemIDs
+            .isSubset(of: selectedItems)
+    }
+
+    func refreshSelectAllState() {
+        isAllSelected = areAllItemsSelected
+    }
+
+    var selectedMealItems: [MealItem] {
+        MealType.allCases.flatMap { filteredItems(for: $0) }
+            .filter { selectedItems.contains($0.id) }
+    }
+
+    func prepareDateMoveForSelectedItems() {
+        itemMoveDate = date
+        isMovingSelectedItemsByDate = true
+        showItemDatePicker = true
+    }
+
+
+    func exitSelectionMode() {
+        selectedItems.removeAll()
+        isAllSelected = false
+        showDeleteDialog = false
+    }
+
     func navigateToSearch(for mealType: MealType) {
         searchViewModel.resetSearchView()
         selectedMealType = mealType
         searchViewModel.displaySearchViewData(for: mealType, animated: false)
     }
-    
+
     func filteredItems(for mealType: MealType) -> [MealItem] {
         filteredMealItems(for: mealType, on: date)
     }
-    
+
     func hasItems(for mealType: MealType) -> Bool {
         !filteredItems(for: mealType).isEmpty
     }
-    
+
     func isExpanded(for mealType: MealType) -> Bool {
         expandedSections[mealType] == true
     }
-    
+
     func entryCountText(for mealType: MealType) -> String {
         let count = filteredItems(for: mealType).count
         return count == 1 ? "1 entry" : "\(count) entries"
