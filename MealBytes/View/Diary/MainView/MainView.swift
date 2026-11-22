@@ -261,26 +261,28 @@ struct MainView: View {
 
     @ToolbarContentBuilder
     private var editOverflowMenu: some ToolbarContent {
-        ToolbarOverflowMenu {
-            Button("Date", systemImage: "calendar") {
-                mainViewModel.prepareDateMoveForSelectedItems()
-            }
+        if !mainViewModel.selectedItems.isEmpty {
+            ToolbarOverflowMenu {
+                Button("Date", systemImage: "calendar") {
+                    mainViewModel.prepareDateMoveForSelectedItems()
+                }
 
-            Menu {
-                Picker(
-                    "Move to...",
-                    selection: mainViewModel.mealTypeSelectionBinding {
-                        withAnimation {
-                            editModeState = .inactive
+                Menu {
+                    Picker(
+                        "Move to...",
+                        selection: mainViewModel.mealTypeSelectionBinding {
+                            withAnimation {
+                                editModeState = .inactive
+                            }
+                        }
+                    ) {
+                        ForEach(MealType.allCases, id: \.self) { meal in
+                            Text(meal.rawValue).tag(meal as MealType?)
                         }
                     }
-                ) {
-                    ForEach(MealType.allCases, id: \.self) { meal in
-                        Text(meal.rawValue).tag(meal as MealType?)
-                    }
+                } label: {
+                    Label("Meal Type", systemImage: "fork.knife")
                 }
-            } label: {
-                Label("Meal Type", systemImage: "fork.knife")
             }
         }
     }

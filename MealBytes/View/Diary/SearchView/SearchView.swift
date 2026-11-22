@@ -154,20 +154,6 @@ struct SearchView: View {
                 ? .subheadline
                 : nil
             )
-            .foregroundStyle(
-                searchViewModel.selectedSegment == .all
-                ? Color.primary
-                : Color.white
-            )
-            .background {
-                Circle()
-                    .fill(
-                        searchViewModel.selectedSegment == .all
-                        ? .clear
-                        : .accent
-                    )
-                    .frame(width: 36, height: 36)
-            }
     }
     
     // MARK: - Editing Buttons
@@ -184,16 +170,10 @@ struct SearchView: View {
     
     @ToolbarContentBuilder
     private var overFlowMenu: some ToolbarContent {
-        if searchViewModel.selectedItems.isEmpty {
-            filterButton
-        } else {
+        if !searchViewModel.selectedItems.isEmpty {
             if searchViewModel.query.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
-                        if searchViewModel.query.isEmpty {
-                            filterPicker
-                        }
-                        
                         Section {
                             bookmarksButtons
                         } header: {

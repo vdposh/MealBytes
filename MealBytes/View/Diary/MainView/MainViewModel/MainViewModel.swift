@@ -723,17 +723,17 @@ final class MainViewModel {
         guard isEditingActive else { return "Diary" }
 
         let count = selectedItems.count
-        guard count > 0 else { return "Select Foods" }
-        return "\(count) \(count == 1 ? "item" : "items")"
+        guard count > 0 else { return "Select" }
+        return "\(count) \(count == 1 ? "entry" : "entries")"
     }
 
     var selectedItemsDeleteTitle: String {
         let count = selectedItems.count
-        return "Delete \(count) \(count == 1 ? "item" : "items")"
+        return "Delete \(count) \(count == 1 ? "entry" : "entries")"
     }
 
     var selectedItemsDeleteMessage: String {
-        "The selected food log\(selectedItems.count == 1 ? "" : "s") will be deleted"
+        "The selected food \(selectedItems.count == 1 ? "entry" : "entries") will be deleted"
     }
 
     func mealTypeSelectionBinding(
