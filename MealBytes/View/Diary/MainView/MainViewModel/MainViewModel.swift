@@ -745,9 +745,10 @@ final class MainViewModel {
         guard !Task.isCancelled else { return }
 
         withAnimation {
-            expandAllSections()
             editModeState.wrappedValue = .active
         }
+        
+        expandAllSections()
         
         isActivatingEditMode = false
     }
