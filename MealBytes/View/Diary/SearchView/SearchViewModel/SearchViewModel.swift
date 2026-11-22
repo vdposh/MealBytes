@@ -61,6 +61,7 @@ final class SearchViewModel {
     var showRemoveBookmarksAlert: Bool = false
     var showDeleteHistoryDialog: Bool = false
     var isEditingActive: Bool = false
+    var isActivatingEditMode: Bool = false
     var isAllSelected: Bool = false
     var isMoving: Bool = false
     var showAddErrorAlert = false
@@ -213,6 +214,7 @@ final class SearchViewModel {
         addErrorMessage = ""
         selectedFood = nil
         isSearchActive = false
+        isActivatingEditMode = false
         isEditingActive = false
         isFoodAddedAlertVisible = false
         isAlertInProgress = false
@@ -1551,6 +1553,37 @@ final class SearchViewModel {
     }
     
     // MARK: - UI Helper
+    func editModeBinding(
+        for editModeState: Binding<EditMode>
+    ) -> Binding<EditMode> {
+        Binding(
+            get: { editModeState.wrappedValue },
+            set: { newValue in
+                if newValue.isEditing {
+                    self.isActivatingEditMode = true
+                } else {
+                    self.isActivatingEditMode = false
+                    editModeState.wrappedValue = newValue
+                }
+            }
+        )
+    }
+
+    @MainActor
+    func activateEditMode(using editModeState: Binding<EditMode>) async {
+        guard isActivatingEditMode else { return }
+
+        await Task.yield()
+
+        guard !Task.isCancelled else { return }
+
+        withAnimation {
+            editModeState.wrappedValue = .active
+        }
+        
+        isActivatingEditMode = false
+    }
+
     func triggerListUpdateLock() {
         listUpdateTask?.cancel()
         isUpdatingList = true

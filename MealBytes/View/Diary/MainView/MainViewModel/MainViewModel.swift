@@ -65,6 +65,7 @@ final class MainViewModel {
     var isChangingDate: Bool = false
     var isTodaySelected: Bool = true
     var isEditingActive: Bool = false
+    var isActivatingEditMode: Bool = false
     var isMovingSelectedItemsByDate: Bool = false
 
     @ObservationIgnored let calendar = Calendar.current
@@ -719,21 +720,36 @@ final class MainViewModel {
         rootView.findScrollView()?.scrollToTop()
     }
 
-    var navigationTitle: String {
-        guard isEditingActive else { return "Diary" }
-
-        let count = selectedItems.count
-        guard count > 0 else { return "Select" }
-        return "\(count) \(count == 1 ? "entry" : "entries")"
+    func editModeBinding(
+        for editModeState: Binding<EditMode>
+    ) -> Binding<EditMode> {
+        Binding(
+            get: { editModeState.wrappedValue },
+            set: { newValue in
+                if newValue.isEditing {
+                    self.isActivatingEditMode = true
+                } else {
+                    self.isActivatingEditMode = false
+                    editModeState.wrappedValue = newValue
+                }
+            }
+        )
     }
 
-    var selectedItemsDeleteTitle: String {
-        let count = selectedItems.count
-        return "Delete \(count) \(count == 1 ? "entry" : "entries")"
-    }
+    @MainActor
+    func activateEditMode(using editModeState: Binding<EditMode>) async {
+        guard isActivatingEditMode else { return }
 
-    var selectedItemsDeleteMessage: String {
-        "The selected food \(selectedItems.count == 1 ? "entry" : "entries") will be deleted"
+        await Task.yield()
+
+        guard !Task.isCancelled else { return }
+
+        withAnimation {
+            expandAllSections()
+            editModeState.wrappedValue = .active
+        }
+        
+        isActivatingEditMode = false
     }
 
     func mealTypeSelectionBinding(
@@ -764,6 +780,23 @@ final class MainViewModel {
                 }
             }
         )
+    }
+
+    var navigationTitle: String {
+        guard isEditingActive else { return "Diary" }
+
+        let count = selectedItems.count
+        guard count > 0 else { return "Select" }
+        return "\(count) \(count == 1 ? "entry" : "entries")"
+    }
+
+    var selectedItemsDeleteTitle: String {
+        let count = selectedItems.count
+        return "Delete \(count) \(count == 1 ? "entry" : "entries")"
+    }
+
+    var selectedItemsDeleteMessage: String {
+        "The selected food \(selectedItems.count == 1 ? "entry" : "entries") will be deleted"
     }
 
     var currentDayItemIDs: Set<MealItem.ID> {
