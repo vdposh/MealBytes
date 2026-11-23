@@ -33,9 +33,8 @@ struct GoalsView: View {
                 Button(role: .confirm) {
                     Task {
                         await goalsViewModel.saveSelected()
+                        dismiss()
                     }
-                    
-                    dismiss()
                 }
                 .disabled(!goalsViewModel.isSelectedValid)
             }
@@ -62,6 +61,9 @@ struct GoalsView: View {
         }
         .navigationDestination(isPresented: $goalsViewModel.showIntakeSource) {
             IntakeSourceView(goalsViewModel: goalsViewModel)
+        }
+        .task {
+            goalsViewModel.beginEditing()
         }
     }
     

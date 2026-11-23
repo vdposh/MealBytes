@@ -20,6 +20,7 @@ protocol PersonalIntakeViewModelProtocol {
     func savePersonalIntakeView() async
     func clearPersonalIntake()
     func conditionallyClearPersonalIntake()
+    func makeSnapshot() -> () -> Void
 }
 
 @Observable
@@ -149,6 +150,36 @@ final class PersonalIntakeViewModel {
         selectedDistribution = .balanced
         birthDate = nil
         isValid = false
+    }
+
+    func makeSnapshot() -> () -> Void {
+        let snapshot = PersonalIntakeSnapshot(
+            calculatedIntake: calculatedPersonalIntake,
+            weight: weight,
+            height: height,
+            sex: selectedSex,
+            activity: selectedActivity,
+            weightUnit: selectedWeightUnit,
+            heightUnit: selectedHeightUnit,
+            weightGoal: selectedWeightGoal,
+            distribution: selectedDistribution,
+            birthDate: birthDate,
+            isValid: isValid
+        )
+        return { [weak self] in
+            guard let self else { return }
+            calculatedPersonalIntake = snapshot.calculatedIntake
+            weight = snapshot.weight
+            height = snapshot.height
+            selectedSex = snapshot.sex
+            selectedActivity = snapshot.activity
+            selectedWeightUnit = snapshot.weightUnit
+            selectedHeightUnit = snapshot.heightUnit
+            selectedWeightGoal = snapshot.weightGoal
+            selectedDistribution = snapshot.distribution
+            birthDate = snapshot.birthDate
+            isValid = snapshot.isValid
+        }
     }
     
     // MARK: - Save PersonalIntake Data

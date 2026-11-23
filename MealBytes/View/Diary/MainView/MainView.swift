@@ -66,7 +66,9 @@ struct MainView: View {
             nutrientTotalsButtonView
         }
         .disabled(mainViewModel.showDeleteDialog)
-        .sheet(isPresented: $mainViewModel.showGoals) {
+        .sheet(isPresented: $mainViewModel.showGoals, onDismiss: {
+            mainViewModel.goalsViewModel.discardUnsavedChanges()
+        }) {
             NavigationStack {
                 GoalsView(goalsViewModel: mainViewModel.goalsViewModel)
             }

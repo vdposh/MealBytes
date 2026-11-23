@@ -9,16 +9,14 @@ import SwiftUI
 import Observation
 
 protocol GoalsViewModelProtocol {
-    func clearGoalsView()
     func loadGoalsData() async
+    func clearGoalsView()
+    func discardUnsavedChanges()
 }
 
 @Observable
 final class GoalsViewModel {
-    var selectedIntakeSource: IntakeSource = .personal {
-        didSet { updateSelectedValid() }
-    }
-    var isSelectedValid: Bool = false
+    var selectedIntakeSource: IntakeSource = .personal
     var showIntakeSource: Bool = false
     
     @ObservationIgnored private let mainViewModel: MainViewModelProtocol
@@ -28,6 +26,11 @@ final class GoalsViewModel {
     PersonalIntakeViewModelProtocol
     @ObservationIgnored let customIntakeViewModel:
     CustomIntakeViewModelProtocol
+    
+    @ObservationIgnored private var personalSnapshot: (() -> Void)?
+    @ObservationIgnored private var macrosSnapshot: (() -> Void)?
+    @ObservationIgnored private var customSnapshot: (() -> Void)?
+    @ObservationIgnored private var selectedIntakeSourceSnapshot: IntakeSource?
     
     init(
         mainViewModel: MainViewModelProtocol,
@@ -72,22 +75,36 @@ final class GoalsViewModel {
         personalIntakeViewModel.clearPersonalIntake()
         customIntakeViewModel.clearCustomIntake()
     }
-    
-    // MARK: - Calculation
-    private func updateSelectedValid() {
-        switch selectedIntakeSource {
-        case .personal:
-            isSelectedValid = personalIntakeViewModel.isValid
-        case .macros:
-            isSelectedValid = macrosIntakeViewModel.isValid
-        case .custom:
-            isSelectedValid = true
-        }
+
+    func beginEditing() {
+        guard personalSnapshot == nil,
+              macrosSnapshot == nil,
+              customSnapshot == nil else { return }
+        personalSnapshot = personalIntakeViewModel.makeSnapshot()
+        macrosSnapshot = macrosIntakeViewModel.makeSnapshot()
+        customSnapshot = customIntakeViewModel.makeSnapshot()
+        selectedIntakeSourceSnapshot = selectedIntakeSource
     }
     
-    func selectSource(_ source: IntakeSource) {
-        selectedIntakeSource = source
-        updateSelectedValid()
+    func discardUnsavedChanges() {
+        showIntakeSource = false
+        
+        personalSnapshot?()
+        macrosSnapshot?()
+        customSnapshot?()
+        
+        if let selectedIntakeSourceSnapshot {
+            selectedIntakeSource = selectedIntakeSourceSnapshot
+        }
+        
+        clearEditingSnapshots()
+    }
+    
+    private func clearEditingSnapshots() {
+        personalSnapshot = nil
+        macrosSnapshot = nil
+        customSnapshot = nil
+        selectedIntakeSourceSnapshot = nil
     }
     
     // MARK: - Current Intake
@@ -146,6 +163,17 @@ final class GoalsViewModel {
         }
     }
     
+    var isSelectedValid: Bool {
+        switch selectedIntakeSource {
+        case .personal:
+            return personalIntakeViewModel.isValid
+        case .macros:
+            return macrosIntakeViewModel.isValid
+        case .custom:
+            return true
+        }
+    }
+    
     // MARK: - Energy Unit Changed (CustomIntakeView)
     func energyUnitChanged(to newUnit: EnergyUnit) {
         customIntakeViewModel.energyUnitChanged(to: newUnit)
@@ -153,7 +181,23 @@ final class GoalsViewModel {
     
     // MARK: - UI Helper
     func saveSelected() async {
-        switch selectedIntakeSource {
+        let source = selectedIntakeSource
+        let selectedSnapshot: () -> Void
+        switch source {
+        case .personal:
+            selectedSnapshot = personalIntakeViewModel.makeSnapshot()
+        case .macros:
+            selectedSnapshot = macrosIntakeViewModel.makeSnapshot()
+        case .custom:
+            selectedSnapshot = customIntakeViewModel.makeSnapshot()
+        }
+        
+        personalSnapshot?()
+        macrosSnapshot?()
+        customSnapshot?()
+        selectedSnapshot()
+
+        switch source {
         case .personal:
             await personalIntakeViewModel.savePersonalIntakeView()
         case .macros:
@@ -161,6 +205,8 @@ final class GoalsViewModel {
         case .custom:
             await customIntakeViewModel.saveCustomIntakeView()
         }
+
+        clearEditingSnapshots()
     }
     
     func normalizeSelected() {

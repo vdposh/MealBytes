@@ -18,7 +18,7 @@ struct IntakeSourceView: View {
                     description: source.description,
                     isSelected: goalsViewModel.selectedIntakeSource == source
                 ) {
-                    goalsViewModel.selectSource(source)
+                    goalsViewModel.selectedIntakeSource = source
                 }
             }
         }

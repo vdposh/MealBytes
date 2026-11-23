@@ -39,8 +39,16 @@ struct PersonalIntakeView: View {
                     personalIntakeViewModel.collapseAllSections()
                 }
             } label: {
-                Text("Body Profile")
+                LabeledContent {
+                    if !personalIntakeViewModel.isValid {
+                        NotSetRow(value: "")
+                            .lineLimit(1)
+                    }
+                } label: {
+                    Text("Body Profile")
+                }
             }
+            .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
             
             MacroDistributionSelection(
                 personalIntakeViewModel: personalIntakeViewModel

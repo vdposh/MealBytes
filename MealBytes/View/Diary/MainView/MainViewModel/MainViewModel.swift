@@ -735,11 +735,11 @@ final class MainViewModel {
             }
         )
     }
-
+    
     @MainActor
     func activateEditMode(using editModeState: Binding<EditMode>) async {
         guard isActivatingEditMode else { return }
-
+        
         await Task.yield()
 
         guard !Task.isCancelled else { return }

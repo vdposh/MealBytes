@@ -21,6 +21,7 @@ protocol MacrosIntakeViewModelProtocol {
     func conditionallyClearMacrosIntake()
     func clearMacrosIntake()
     func normalizeInputs()
+    func makeSnapshot() -> () -> Void
 }
 
 @Observable
@@ -84,6 +85,24 @@ final class MacrosIntakeViewModel {
         carbohydrate = ""
         protein = ""
         isValid = false
+    }
+
+    func makeSnapshot() -> () -> Void {
+        let snapshot = MacrosIntakeSnapshot(
+            calories: calories,
+            fat: fat,
+            carbohydrate: carbohydrate,
+            protein: protein,
+            isValid: isValid
+        )
+        return { [weak self] in
+            guard let self else { return }
+            calories = snapshot.calories
+            fat = snapshot.fat
+            carbohydrate = snapshot.carbohydrate
+            protein = snapshot.protein
+            isValid = snapshot.isValid
+        }
     }
     
     // MARK: - Save MacrosIntake Data
