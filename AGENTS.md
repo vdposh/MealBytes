@@ -47,4 +47,5 @@
 - Keep changes scoped to the requested feature and preserve existing naming and formatting conventions.
 - Never create commits or push changes independently. Commit or push only when the user explicitly requests or authorizes that specific action.
 - No automated test target or test source files are present in the current project inventory. Do not add tests unless requested. If the user asks for verification, use the project scheme `MealBytes` and report exactly what was run.
+- Do not build MealBytes for iOS Simulator.
 - Do not modify generated Xcode data, user-specific workspace state, or unrelated assets as part of routine feature work.
