@@ -119,7 +119,7 @@ struct GoalsView: View {
     @ToolbarContentBuilder
     private var goalsViewToolbar: some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) {
-            Button("Cancel") {
+            Button("Close") {
                 goalsViewModel.refreshHasUnsavedChanges()
                 if goalsViewModel.hasUnsavedChanges {
                     goalsViewModel.showDiscardConfirmation = true

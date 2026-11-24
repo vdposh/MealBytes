@@ -20,6 +20,7 @@ final class FoodViewModel {
     var isBookmarkFilled: Bool = false
     var hasLoadedDetails = false
     var showDatePicker: Bool = false
+    var showDiscardConfirmation: Bool = false
     var foodDetail: FoodDetail? {
         didSet {
             self.selectedServing = nil
@@ -32,6 +33,8 @@ final class FoodViewModel {
     @ObservationIgnored private let originalMealItemId: UUID
     @ObservationIgnored private let initialMeasurementDescription: String
     @ObservationIgnored private let isEditingMealItem: Bool
+    
+    private var initialPortion: (serving: Serving?, amount: Double?)?
     private var didChangeMealType: Bool {
         mealType != originalMealType
     }
@@ -94,6 +97,10 @@ final class FoodViewModel {
                     selectedServing = serving
                 } else {
                     selectedServing = fetchedFoodDetail.servings.serving.first
+                }
+
+                if initialPortion == nil {
+                    initialPortion = (selectedServing, amount.doubleValue)
                 }
             } else {
                 let metadata = searchViewModel
@@ -402,13 +409,17 @@ final class FoodViewModel {
     
     // MARK: - Button States
     var canAddFood: Bool {
+        isAmountValid && (!isEditingMealItem || hasUnsavedChanges)
+    }
+
+    private var isAmountValid: Bool {
         let normalized = amount.trimmedLeadingZeros
         return normalized.isValidNumericInput()
     }
     
     // MARK: - Nutrient Calculation
     private func calculateSelectedAmountValue() -> Double {
-        guard let selectedServing, canAddFood else { return 0 }
+        guard let selectedServing, isAmountValid else { return 0 }
         
         let amountValue = amount.doubleValue ?? 0
         
@@ -541,6 +552,23 @@ final class FoodViewModel {
                 amount = originalAmount
             }
         }
+    }
+    
+    // MARK: - Unsaved Changes
+    var hasUnsavedChanges: Bool {
+        guard let initialPortion else { return false }
+        
+        let enteredAmount = amount.doubleValue
+        let currentAmount: Double? = if let enteredAmount, enteredAmount > 0 {
+            enteredAmount
+        } else {
+            originalAmount.doubleValue ?? enteredAmount
+        }
+        
+        return didChangeMealType
+        || !Calendar.current.isDate(selectedDate, inSameDayAs: originalDate)
+        || selectedServing != initialPortion.serving
+        || currentAmount != initialPortion.amount
     }
     
     // MARK: - UI Helper

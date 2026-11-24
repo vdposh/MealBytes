@@ -57,6 +57,9 @@ struct FoodView: View {
             .safeAreaInset(edge: .bottom) {
                 foodViewSafeArea
             }
+            .interactiveDismissDisabled(
+                isEditingMealItem ? foodViewModel.hasUnsavedChanges : false
+            )
             .onChange(of: amountFocused) {
                 let isFocused = amountFocused == true
                 foodViewModel.handleAmountFocusChange(
@@ -236,6 +239,26 @@ struct FoodView: View {
             }
             
         case .fromMainView:
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Close") {
+                    if foodViewModel.hasUnsavedChanges {
+                        foodViewModel.showDiscardConfirmation = true
+                    } else {
+                        dismiss()
+                    }
+                }
+                .confirmationDialog(
+                    "",
+                    isPresented: $foodViewModel.showDiscardConfirmation
+                ) {
+                    Button("Discard Changes", role: .destructive) {
+                        dismiss()
+                    }
+                } message: {
+                    Text("Do you want to discard your entry changes?")
+                }
+            }
+
             if !foodViewModel.isLoading && foodViewModel.shouldShowToolbar {
                 ToolbarItem {
                     Button(role: .confirm) {
@@ -248,17 +271,6 @@ struct FoodView: View {
                         }
                     }
                     .disabled(!foodViewModel.canAddFood)
-                }
-            }
-            
-            if !foodViewModel.shouldShowToolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close) {
-                        dismiss()
-                    } label: {
-                        Text("Close")
-                            .fontWeight(.medium)
-                    }
                 }
             }
         }
