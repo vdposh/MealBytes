@@ -61,13 +61,11 @@ final class SearchViewModel {
     var showRemoveBookmarksAlert: Bool = false
     var showDeleteHistoryDialog: Bool = false
     var isEditingActive: Bool = false
-    var isActivatingEditMode: Bool = false
     var isAllSelected: Bool = false
     var isMoving: Bool = false
     var showAddErrorAlert = false
     var isFoodAddedAlertVisible: Bool = false
     var isAlertInProgress: Bool = false
-    var isUpdatingList: Bool = false
     
     @ObservationIgnored private var bookmarksByType: [MealType: [Food]] = [:]
     @ObservationIgnored private var bookmarkedIdsByType:
@@ -94,7 +92,6 @@ final class SearchViewModel {
     @ObservationIgnored private var debounceSearchTask: Task<Void, Never>?
     @ObservationIgnored private var addMealItemsTask: Task<Void, Never>?
     @ObservationIgnored private var foodAlertTask: Task<Void, Never>?
-    @ObservationIgnored private var listUpdateTask: Task<Void, Never>?
     
     init(mainViewModel: MainViewModelProtocol) {
         self.mainViewModel = mainViewModel
@@ -213,7 +210,6 @@ final class SearchViewModel {
         query = ""
         addErrorMessage = ""
         isSearchActive = false
-        isActivatingEditMode = false
         isEditingActive = false
         isFoodAddedAlertVisible = false
         isAlertInProgress = false
@@ -1332,8 +1328,6 @@ final class SearchViewModel {
     func selectSegment(_ segment: ListSegment) {
         guard selectedSegment != segment else { return }
         
-        triggerListUpdateLock()
-        
         withAnimation {
             selectedSegment = segment
             refreshSelectAllState()
@@ -1570,53 +1564,6 @@ final class SearchViewModel {
         isSearchActive || isEditingActive
     }
 
-    var usesRowIndices: Bool {
-        isUpdatingList && !isEditingActive
-    }
-
-    func editModeBinding(
-        for editModeState: Binding<EditMode>
-    ) -> Binding<EditMode> {
-        Binding(
-            get: { editModeState.wrappedValue },
-            set: { newValue in
-                if newValue.isEditing {
-                    self.isActivatingEditMode = true
-                } else {
-                    self.isActivatingEditMode = false
-                    editModeState.wrappedValue = newValue
-                }
-            }
-        )
-    }
-
-    @MainActor
-    func activateEditMode(using editModeState: Binding<EditMode>) async {
-        guard isActivatingEditMode else { return }
-
-        await Task.yield()
-
-        guard !Task.isCancelled else { return }
-
-        withAnimation {
-            editModeState.wrappedValue = .active
-        }
-        
-        isActivatingEditMode = false
-    }
-
-    func triggerListUpdateLock() {
-        listUpdateTask?.cancel()
-        isUpdatingList = true
-        
-        listUpdateTask = Task {
-            try? await Task.sleep(for: .seconds(0.35))
-            guard !Task.isCancelled else { return }
-            
-            self.isUpdatingList = false
-        }
-    }
-    
     var queryBinding: Binding<String> {
         Binding(
             get: { self.query },
@@ -1656,10 +1603,7 @@ final class SearchViewModel {
     var mealTypeBinding: Binding<MealType> {
         Binding(
             get: { self.selectedMealType },
-            set: {
-                self.triggerListUpdateLock()
-                self.displaySearchViewData(for: $0, animated: true)
-            }
+            set: { self.displaySearchViewData(for: $0, animated: true) }
         )
     }
     

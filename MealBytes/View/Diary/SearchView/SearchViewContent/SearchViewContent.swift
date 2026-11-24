@@ -90,17 +90,11 @@ struct SearchViewContent: View {
         if searchViewModel.shouldShowBookmarksSection {
             let items = searchViewModel.filteredBookmarks
             Section {
-                if searchViewModel.usesRowIndices {
-                    ForEach(items.indices, id: \.self) { index in
-                        foodRow(for: items[index])
-                    }
-                } else {
-                    ForEach(items, id: \.searchFoodId) { food in
-                        foodRow(for: food)
-                            .moveDisabled(!editModeState.isEditing)
-                    }
-                    .onMove(perform: searchViewModel.bookmarksMoveAction)
+                ForEach(items, id: \.searchFoodId) { food in
+                    foodRow(for: food)
+                        .moveDisabled(!editModeState.isEditing)
                 }
+                .onMove(perform: searchViewModel.bookmarksMoveAction)
             } header: {
                 Text("Bookmarks")
             }
@@ -113,14 +107,8 @@ struct SearchViewContent: View {
         if searchViewModel.shouldShowHistorySection {
             let items = searchViewModel.filteredHistory
             Section {
-                if searchViewModel.usesRowIndices {
-                    ForEach(items.indices, id: \.self) { index in
-                        foodRow(for: items[index])
-                    }
-                } else {
-                    ForEach(items, id: \.searchFoodId) { food in
-                        foodRow(for: food)
-                    }
+                ForEach(items, id: \.searchFoodId) { food in
+                    foodRow(for: food)
                 }
             } header: {
                 Text("Recent")
@@ -136,14 +124,8 @@ struct SearchViewContent: View {
             
             if !items.isEmpty {
                 Section {
-                    if searchViewModel.usesRowIndices {
-                        ForEach(items.indices, id: \.self) { index in
-                            foodRow(for: items[index])
-                        }
-                    } else {
-                        ForEach(items, id: \.searchFoodId) { food in
-                            foodRow(for: food)
-                        }
+                    ForEach(items, id: \.searchFoodId) { food in
+                        foodRow(for: food)
                     }
                 } header: {
                     Text("Results")

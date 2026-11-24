@@ -28,12 +28,7 @@ struct DatePickerView: View {
         .padding(.top, 8)
         .padding(.bottom, 12)
         .presentationCompactAdaptation(.popover)
-        .task(id: selectedDate) {
-            guard selectedDate != mainViewModel.date else { return }
-            
-            try? await Task.sleep(for: .seconds(0.1))
-            guard !Task.isCancelled else { return }
-            
+        .onChange(of: selectedDate) {
             mainViewModel.setDate(selectedDate)
         }
     }

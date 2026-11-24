@@ -15,7 +15,7 @@ struct MainView: View {
         mainViewContentBody
             .navigationTitle(mainViewModel.navigationTitle)
             .navigationSubtitle(mainViewModel.date.formattedWeekdayDate())
-            .environment(\.editMode, editModeBinding)
+            .environment(\.editMode, $editModeState)
             .toolbarTitleDisplayMode(
                 editModeState.isEditing ? .inline : .inlineLarge
             )
@@ -53,9 +53,6 @@ struct MainView: View {
             }
             .task {
                 await mainViewModel.loadMainData()
-            }
-            .task(id: mainViewModel.isActivatingEditMode) {
-                await mainViewModel.activateEditMode(using: $editModeState)
             }
     }
 
@@ -118,7 +115,7 @@ struct MainView: View {
                             to: mainViewModel.itemMoveDate
                         )
                         withAnimation {
-                            editModeBinding.wrappedValue = .inactive
+                            editModeState = .inactive
                         }
                     } else if let item = mainViewModel.itemToMove {
                         mainViewModel
@@ -230,7 +227,11 @@ struct MainView: View {
         if mainViewModel.hasMealItems {
             ToolbarOverflowMenu {
                 Button("Select", systemImage: "checklist") {
-                    editModeBinding.wrappedValue = .active
+                    withAnimation {
+                        editModeState = .active
+                    }
+
+                    mainViewModel.expandAllSections()
                 }
 
                 Divider()
@@ -252,7 +253,7 @@ struct MainView: View {
         ToolbarItem(placement: .topBarLeading) {
             Button("Cancel") {
                 withAnimation {
-                    editModeBinding.wrappedValue = .inactive
+                    editModeState = .inactive
                 }
 
                 mainViewModel.exitSelectionMode()
@@ -273,7 +274,7 @@ struct MainView: View {
                         "Move to...",
                         selection: mainViewModel.mealTypeSelectionBinding {
                             withAnimation {
-                                editModeBinding.wrappedValue = .inactive
+                                editModeState = .inactive
                             }
                         }
                     ) {
@@ -334,18 +335,13 @@ struct MainView: View {
                     mainViewModel.deleteSelectedItems()
 
                     withAnimation {
-                        editModeBinding.wrappedValue = .inactive
+                        editModeState = .inactive
                     }
                 }
             } message: {
                 Text(mainViewModel.selectedItemsDeleteMessage)
             }
         }
-    }
-    
-    // MARK: - UI Helper
-    private var editModeBinding: Binding<EditMode> {
-        mainViewModel.editModeBinding(for: $editModeState)
     }
 }
 

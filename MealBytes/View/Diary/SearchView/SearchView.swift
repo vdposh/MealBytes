@@ -24,7 +24,7 @@ struct SearchView: View {
             isPresented: $searchViewModel.isSearchActive
         )
         .searchPresentationToolbarBehavior(.avoidHidingContent)
-        .environment(\.editMode, editModeBinding)
+        .environment(\.editMode, $editModeState)
         .navigationTitle(searchViewModel.selectedMealType.rawValue)
         .navigationSubtitle(searchViewModel.navigationSubtitleText)
         .toolbarTitleDisplayMode(.inline)
@@ -44,9 +44,6 @@ struct SearchView: View {
             withAnimation {
                 searchViewModel.refreshSelectAllState()
             }
-        }
-        .task(id: searchViewModel.isActivatingEditMode) {
-            await searchViewModel.activateEditMode(using: $editModeState)
         }
         .onReceiveSearchBarHitbox {
             searchViewModel.dismissEmptySearch()
@@ -346,7 +343,9 @@ struct SearchView: View {
     
     // MARK: - UI Helper
     private func enterEditMode() {
-        editModeBinding.wrappedValue = .active
+        withAnimation {
+            editModeState = .active
+        }
     }
     
     private func exitEditMode(isAdding: Bool = false) {
@@ -358,19 +357,15 @@ struct SearchView: View {
             }
             
             Task { @MainActor in
-                editModeBinding.wrappedValue = .inactive
+                editModeState = .inactive
             }
         } else {
             withAnimation {
-                editModeBinding.wrappedValue = .inactive
+                editModeState = .inactive
             }
         }
         
         searchViewModel.selectedItems.removeAll()
-    }
-
-    private var editModeBinding: Binding<EditMode> {
-        searchViewModel.editModeBinding(for: $editModeState)
     }
 }
 

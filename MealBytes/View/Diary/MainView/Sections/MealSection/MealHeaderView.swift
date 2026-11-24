@@ -121,15 +121,8 @@ struct MealHeaderView: View {
         if mainViewModel.isExpanded(for: mealType) {
             let items = mainViewModel.filteredItems(for: mealType)
 
-            if mainViewModel.isChangingDate {
-                ForEach(items.indices, id: \.self) { index in
-                    let item = items[index]
-                    foodRow(for: item)
-                }
-            } else {
-                ForEach(items, id: \.id) { item in
-                    foodRow(for: item)
-                }
+            ForEach(items, id: \.id) { item in
+                foodRow(for: item)
             }
         }
     }

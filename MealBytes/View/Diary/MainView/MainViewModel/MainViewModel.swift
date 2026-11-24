@@ -62,10 +62,8 @@ final class MainViewModel {
     var showDeleteDialog: Bool = false
     var showClearMealTypeAlert: Bool = false
     var isExpanded: Bool = false
-    var isChangingDate: Bool = false
     var isTodaySelected: Bool = true
     var isEditingActive: Bool = false
-    var isActivatingEditMode: Bool = false
     var isMovingSelectedItemsByDate: Bool = false
 
     @ObservationIgnored let calendar = Calendar.current
@@ -82,8 +80,6 @@ final class MainViewModel {
         personalIntakeViewModel: PersonalIntakeViewModel(mainViewModel: self),
         customIntakeViewModel: CustomIntakeViewModel(mainViewModel: self)
     )
-
-    @ObservationIgnored private var dateChangeTask: Task<Void, Never>?
 
     init() {
         var summaries = [NutrientType: Double]()
@@ -649,25 +645,11 @@ final class MainViewModel {
     func setDate(_ newDate: Date) {
         guard !calendar.isDate(date, inSameDayAs: newDate) else { return }
 
-        triggerDateChangeLock()
-
         withAnimation {
             date = newDate
         }
 
         refreshDay()
-    }
-
-    private func triggerDateChangeLock() {
-        dateChangeTask?.cancel()
-        isChangingDate = true
-
-        dateChangeTask = Task {
-            try? await Task.sleep(for: .seconds(0.35))
-            guard !Task.isCancelled else { return }
-
-            self.isChangingDate = false
-        }
     }
 
     func refreshDay() {
@@ -718,39 +700,6 @@ final class MainViewModel {
         }
 
         rootView.findScrollView()?.scrollToTop()
-    }
-
-    func editModeBinding(
-        for editModeState: Binding<EditMode>
-    ) -> Binding<EditMode> {
-        Binding(
-            get: { editModeState.wrappedValue },
-            set: { newValue in
-                if newValue.isEditing {
-                    self.isActivatingEditMode = true
-                } else {
-                    self.isActivatingEditMode = false
-                    editModeState.wrappedValue = newValue
-                }
-            }
-        )
-    }
-    
-    @MainActor
-    func activateEditMode(using editModeState: Binding<EditMode>) async {
-        guard isActivatingEditMode else { return }
-        
-        await Task.yield()
-
-        guard !Task.isCancelled else { return }
-
-        withAnimation {
-            editModeState.wrappedValue = .active
-        }
-        
-        expandAllSections()
-        
-        isActivatingEditMode = false
     }
 
     func mealTypeSelectionBinding(
