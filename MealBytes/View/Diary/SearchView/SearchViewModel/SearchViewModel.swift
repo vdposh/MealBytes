@@ -715,36 +715,39 @@ final class SearchViewModel {
         bookmarkedFoods.contains(food.searchFoodId)
     }
     
-    func moveBookmarks(
+    private func moveBookmarks(
         from indices: IndexSet,
         to newOffset: Int,
         in filteredBookmarks: [Food]
     ) {
-        let itemsToMove = indices.map { filteredBookmarks[$0] }
-        let idsToMove = Set(itemsToMove.map { $0.searchFoodId })
-        
+        guard !indices.isEmpty,
+              indices.allSatisfy(filteredBookmarks.indices.contains),
+              (0...filteredBookmarks.count).contains(newOffset) else { return }
+
+        let movedIDs = Set(indices.map { filteredBookmarks[$0].searchFoodId })
+        let source = IndexSet(favoriteFoods.indices.filter {
+            movedIDs.contains(favoriteFoods[$0].searchFoodId)
+        })
+        let nextFood = filteredBookmarks.dropFirst(newOffset).first
+        let destination = nextFood.flatMap { favoriteFoods.firstIndex(of: $0) }
+        ?? favoriteFoods.endIndex
+
         var updatedFavorites = favoriteFoods
-        updatedFavorites.removeAll { idsToMove.contains($0.searchFoodId) }
+        updatedFavorites.move(fromOffsets: source, toOffset: destination)
+        guard filteredByQuery(updatedFavorites) != filteredBookmarks else {
+            return
+        }
         
-        let insertionIndex = newOffset < filteredBookmarks.count
-        ? updatedFavorites
-            .firstIndex(
-                where: { $0.searchFoodId == filteredBookmarks[newOffset]
-                        .searchFoodId
-                }) ?? updatedFavorites.count
-        : updatedFavorites.count
-        
-        updatedFavorites.insert(contentsOf: itemsToMove, at: insertionIndex)
+        let mealType = selectedMealType
         favoriteFoods = updatedFavorites
-        bookmarksByType[selectedMealType] = updatedFavorites
+        bookmarksByType[mealType] = updatedFavorites
         isMoving = true
-        
         if query.isEmpty {
             foods = updatedFavorites
         }
         
         Task {
-            await persistBookmarks(favoriteFoods, for: selectedMealType)
+            await persistBookmarks(updatedFavorites, for: mealType)
             
             try? await Task.sleep(for: .seconds(0.5))
             
@@ -754,15 +757,17 @@ final class SearchViewModel {
         }
     }
     
-    var bookmarksMoveAction: ((IndexSet, Int) -> Void)? {
+    func bookmarksMoveAction(for items: [Food]) -> ((IndexSet, Int) -> Void)? {
         guard !isSearchActive else { return nil }
-        
+
+        let mealType = selectedMealType
         return { [weak self] indices, newOffset in
-            guard let self else { return }
+            guard let self, self.selectedMealType == mealType,
+                  self.filteredBookmarks == items else { return }
             self.moveBookmarks(
                 from: indices,
                 to: newOffset,
-                in: self.filteredBookmarks
+                in: items
             )
         }
     }

@@ -94,7 +94,9 @@ struct SearchViewContent: View {
                     foodRow(for: food)
                         .moveDisabled(!editModeState.isEditing)
                 }
-                .onMove(perform: searchViewModel.bookmarksMoveAction)
+                .onMove(
+                    perform: searchViewModel.bookmarksMoveAction(for: items)
+                )
             } header: {
                 Text("Bookmarks")
             }

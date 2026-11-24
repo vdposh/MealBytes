@@ -64,6 +64,7 @@ final class MainViewModel {
     var isExpanded: Bool = false
     var isTodaySelected: Bool = true
     var isEditingActive: Bool = false
+    var isActivatingEditMode: Bool = false
     var isMovingSelectedItemsByDate: Bool = false
 
     @ObservationIgnored let calendar = Calendar.current
@@ -140,6 +141,7 @@ final class MainViewModel {
 
     func resetMainState() {
         isEditingActive = false
+        isActivatingEditMode = false
         selectedMealType = nil
 
         exitSelectionMode()
@@ -700,6 +702,38 @@ final class MainViewModel {
         }
 
         rootView.findScrollView()?.scrollToTop()
+    }
+
+    func editModeBinding(
+        for editModeState: Binding<EditMode>
+    ) -> Binding<EditMode> {
+        Binding(
+            get: { editModeState.wrappedValue },
+            set: { newValue in
+                if newValue.isEditing &&
+                    !editModeState.wrappedValue.isEditing {
+                    self.isActivatingEditMode = true
+                } else {
+                    self.isActivatingEditMode = false
+                    editModeState.wrappedValue = newValue
+                }
+            }
+        )
+    }
+
+    @MainActor
+    func activateEditMode(using editModeState: Binding<EditMode>) async {
+        guard isActivatingEditMode else { return }
+
+        await Task.yield()
+        guard !Task.isCancelled, isActivatingEditMode else { return }
+
+        withAnimation {
+            editModeState.wrappedValue = .active
+        }
+
+        expandAllSections()
+        isActivatingEditMode = false
     }
 
     func mealTypeSelectionBinding(

@@ -28,7 +28,12 @@ struct DatePickerView: View {
         .padding(.top, 8)
         .padding(.bottom, 12)
         .presentationCompactAdaptation(.popover)
-        .onChange(of: selectedDate) {
+        .task(id: selectedDate) {
+            guard selectedDate != mainViewModel.date else { return }
+            
+            await Task.yield()
+            guard !Task.isCancelled else { return }
+            
             mainViewModel.setDate(selectedDate)
         }
     }
