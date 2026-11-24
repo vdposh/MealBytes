@@ -33,7 +33,7 @@ struct HeightSection: View {
     }
 }
 
-enum HeightUnit: String, CaseIterable {
+enum HeightUnit: String, CaseIterable, Equatable {
     case cm = "cm"
     case inches = "inches"
 }

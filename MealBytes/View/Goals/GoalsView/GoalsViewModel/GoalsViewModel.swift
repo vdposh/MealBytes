@@ -9,6 +9,8 @@ import SwiftUI
 import Observation
 
 protocol GoalsViewModelProtocol {
+    var hasUnsavedChanges: Bool { get }
+    
     func loadGoalsData() async
     func clearGoalsView()
     func discardUnsavedChanges()
@@ -18,6 +20,9 @@ protocol GoalsViewModelProtocol {
 final class GoalsViewModel {
     var selectedIntakeSource: IntakeSource = .personal
     var showIntakeSource: Bool = false
+    var showDiscardConfirmation: Bool = false
+    
+    private(set) var hasUnsavedChanges = false
     
     @ObservationIgnored private let mainViewModel: MainViewModelProtocol
     @ObservationIgnored let macrosIntakeViewModel:
@@ -27,10 +32,7 @@ final class GoalsViewModel {
     @ObservationIgnored let customIntakeViewModel:
     CustomIntakeViewModelProtocol
     
-    @ObservationIgnored private var personalSnapshot: (() -> Void)?
-    @ObservationIgnored private var macrosSnapshot: (() -> Void)?
-    @ObservationIgnored private var customSnapshot: (() -> Void)?
-    @ObservationIgnored private var selectedIntakeSourceSnapshot: IntakeSource?
+    @ObservationIgnored private var initialEditingSnapshot: GoalsEditingSnapshot?
     
     init(
         mainViewModel: MainViewModelProtocol,
@@ -77,34 +79,55 @@ final class GoalsViewModel {
     }
 
     func beginEditing() {
-        guard personalSnapshot == nil,
-              macrosSnapshot == nil,
-              customSnapshot == nil else { return }
-        personalSnapshot = personalIntakeViewModel.makeSnapshot()
-        macrosSnapshot = macrosIntakeViewModel.makeSnapshot()
-        customSnapshot = customIntakeViewModel.makeSnapshot()
-        selectedIntakeSourceSnapshot = selectedIntakeSource
+        guard initialEditingSnapshot == nil else { return }
+        initialEditingSnapshot = currentEditingSnapshot
+        hasUnsavedChanges = false
     }
     
     func discardUnsavedChanges() {
         showIntakeSource = false
-        
-        personalSnapshot?()
-        macrosSnapshot?()
-        customSnapshot?()
-        
-        if let selectedIntakeSourceSnapshot {
-            selectedIntakeSource = selectedIntakeSourceSnapshot
-        }
-        
-        clearEditingSnapshots()
+        guard let initialEditingSnapshot else { return }
+
+        restoreIntakes(from: initialEditingSnapshot)
+        selectedIntakeSource = initialEditingSnapshot.intakeSource
+        clearEditingSnapshot()
     }
     
-    private func clearEditingSnapshots() {
-        personalSnapshot = nil
-        macrosSnapshot = nil
-        customSnapshot = nil
-        selectedIntakeSourceSnapshot = nil
+    private func restoreIntakes(
+        from snapshot: GoalsEditingSnapshot,
+        except source: IntakeSource? = nil
+    ) {
+        if source != .personal {
+            personalIntakeViewModel.restore(from: snapshot.personal)
+        }
+        if source != .macros {
+            macrosIntakeViewModel.restore(from: snapshot.macros)
+        }
+        if source != .custom {
+            customIntakeViewModel.restore(from: snapshot.custom)
+        }
+    }
+
+    private func clearEditingSnapshot() {
+        initialEditingSnapshot = nil
+        hasUnsavedChanges = false
+    }
+
+    func refreshHasUnsavedChanges() {
+        guard let initialEditingSnapshot else {
+            hasUnsavedChanges = false
+            return
+        }
+        hasUnsavedChanges = currentEditingSnapshot != initialEditingSnapshot
+    }
+
+    var currentEditingSnapshot: GoalsEditingSnapshot {
+        GoalsEditingSnapshot(
+            intakeSource: selectedIntakeSource,
+            personal: personalIntakeViewModel.currentSnapshot(),
+            macros: macrosIntakeViewModel.currentSnapshot(),
+            custom: customIntakeViewModel.currentSnapshot()
+        )
     }
     
     // MARK: - Current Intake
@@ -182,20 +205,10 @@ final class GoalsViewModel {
     // MARK: - UI Helper
     func saveSelected() async {
         let source = selectedIntakeSource
-        let selectedSnapshot: () -> Void
-        switch source {
-        case .personal:
-            selectedSnapshot = personalIntakeViewModel.makeSnapshot()
-        case .macros:
-            selectedSnapshot = macrosIntakeViewModel.makeSnapshot()
-        case .custom:
-            selectedSnapshot = customIntakeViewModel.makeSnapshot()
+
+        if let initialEditingSnapshot {
+            restoreIntakes(from: initialEditingSnapshot, except: source)
         }
-        
-        personalSnapshot?()
-        macrosSnapshot?()
-        customSnapshot?()
-        selectedSnapshot()
 
         switch source {
         case .personal:
@@ -206,7 +219,7 @@ final class GoalsViewModel {
             await customIntakeViewModel.saveCustomIntakeView()
         }
 
-        clearEditingSnapshots()
+        clearEditingSnapshot()
     }
     
     func normalizeSelected() {
@@ -221,7 +234,7 @@ final class GoalsViewModel {
     }
 }
 
-enum IntakeSource: String, CaseIterable {
+enum IntakeSource: String, CaseIterable, Equatable {
     case personal = "personalIntakeView"
     case macros = "macrosIntakeView"
     case custom = "customView"

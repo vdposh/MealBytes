@@ -11,6 +11,7 @@ struct GoalsView: View {
     @FocusState private var customFocus: CustomIntakeFocus?
     @FocusState private var macrosFocus: MacronutrientsFocus?
     @Environment(\.dismiss) private var dismiss
+    
     @Bindable var goalsViewModel: GoalsViewModel
     
     private let customOrder: [CustomIntakeFocus] = [
@@ -22,48 +23,63 @@ struct GoalsView: View {
     ]
     
     var body: some View {
+        goalsViewContentBody
+            .navigationTitle("Goals")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                goalsViewToolbar
+            }
+            .safeAreaInset(edge: .bottom) {
+                keyboardToolbar
+            }
+            .interactiveDismissDisabled(goalsViewModel.hasUnsavedChanges)
+            .onChange(of: goalsViewModel.currentEditingSnapshot) {
+                goalsViewModel.refreshHasUnsavedChanges()
+            }
+            .navigationDestination(
+                isPresented: $goalsViewModel.showIntakeSource
+            ) {
+                IntakeSourceView(goalsViewModel: goalsViewModel)
+            }
+            .task {
+                goalsViewModel.beginEditing()
+            }
+    }
+    
+    // MARK: - Content
+    private var goalsViewContentBody: some View {
         Form {
             goalsViewBuilder
             intakeSourceSection
         }
-        .navigationTitle("Goals")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button(role: .confirm) {
-                    Task {
-                        await goalsViewModel.saveSelected()
-                        dismiss()
-                    }
-                }
-                .disabled(!goalsViewModel.isSelectedValid)
-            }
-        }
-        .safeAreaInset(edge: .bottom) {
-            switch goalsViewModel.selectedIntakeSource {
-            case .custom:
-                buildKeyboardToolbar(
-                    current: customFocus,
-                    ordered: customOrder,
-                    normalize: goalsViewModel.normalizeSelected,
-                    set: { customFocus = $0 }
+    }
+
+    @ViewBuilder
+    private var goalsViewBuilder: some View {
+        switch goalsViewModel.selectedIntakeSource {
+        case .personal:
+            if let personalIntakeViewModel = goalsViewModel
+                .personalIntakeViewModel as? PersonalIntakeViewModel {
+                PersonalIntakeView(
+                    personalIntakeViewModel: personalIntakeViewModel
                 )
-            case .macros:
-                buildKeyboardToolbar(
-                    current: macrosFocus,
-                    ordered: macrosOrder,
-                    normalize: goalsViewModel.normalizeSelected,
-                    set: { macrosFocus = $0 }
-                )
-            case .personal:
-                EmptyView()
             }
-        }
-        .navigationDestination(isPresented: $goalsViewModel.showIntakeSource) {
-            IntakeSourceView(goalsViewModel: goalsViewModel)
-        }
-        .task {
-            goalsViewModel.beginEditing()
+        case .macros:
+            if let macrosIntakeViewModel = goalsViewModel
+                .macrosIntakeViewModel as? MacrosIntakeViewModel {
+                MacrosIntakeView(
+                    focus: $macrosFocus,
+                    macrosIntakeViewModel: macrosIntakeViewModel
+                )
+            }
+        case .custom:
+            if let customIntakeViewModel = goalsViewModel
+                .customIntakeViewModel as? CustomIntakeViewModel {
+                CustomIntakeView(
+                    customIntakeViewModel: customIntakeViewModel,
+                    focus: $customFocus
+                )
+            }
         }
     }
     
@@ -99,43 +115,62 @@ struct GoalsView: View {
         }
     }
     
-    @ViewBuilder
-    private var goalsViewBuilder: some View {
-        switch goalsViewModel.selectedIntakeSource {
-        case .personal:
-            if let personalIntakeViewModel = goalsViewModel
-                .personalIntakeViewModel as? PersonalIntakeViewModel {
-                PersonalIntakeView(
-                    personalIntakeViewModel: personalIntakeViewModel
-                )
+    // MARK: - Toolbar
+    @ToolbarContentBuilder
+    private var goalsViewToolbar: some ToolbarContent {
+        ToolbarItem(placement: .cancellationAction) {
+            Button("Cancel") {
+                goalsViewModel.refreshHasUnsavedChanges()
+                if goalsViewModel.hasUnsavedChanges {
+                    goalsViewModel.showDiscardConfirmation = true
+                } else {
+                    dismiss()
+                }
             }
-        case .macros:
-            if let macrosIntakeViewModel = goalsViewModel
-                .macrosIntakeViewModel as? MacrosIntakeViewModel {
-                MacrosIntakeView(
-                    focus: $macrosFocus,
-                    macrosIntakeViewModel: macrosIntakeViewModel
-                )
+            .confirmationDialog(
+                "",
+                isPresented: $goalsViewModel.showDiscardConfirmation
+            ) {
+                Button("Discard Changes", role: .destructive) {
+                    goalsViewModel.discardUnsavedChanges()
+                    dismiss()
+                }
+            } message: {
+                Text("Do you want to discard your goal changes")
             }
-        case .custom:
-            if let customIntakeViewModel = goalsViewModel
-                .customIntakeViewModel as? CustomIntakeViewModel {
-                CustomIntakeView(
-                    customIntakeViewModel: customIntakeViewModel,
-                    focus: $customFocus
-                )
+        }
+        
+        ToolbarItem(placement: .confirmationAction) {
+            Button(role: .confirm) {
+                Task {
+                    await goalsViewModel.saveSelected()
+                    dismiss()
+                }
             }
+            .disabled(!goalsViewModel.isSelectedValid)
         }
     }
     
-    private var ignoreBottomSafeArea: Bool {
+    // MARK: - SafeArea
+    @ViewBuilder
+    private var keyboardToolbar: some View {
         switch goalsViewModel.selectedIntakeSource {
-        case .personal:
-            return false
         case .custom:
-            return customFocus == nil
+            buildKeyboardToolbar(
+                current: customFocus,
+                ordered: customOrder,
+                normalize: goalsViewModel.normalizeSelected,
+                set: { customFocus = $0 }
+            )
         case .macros:
-            return macrosFocus == nil
+            buildKeyboardToolbar(
+                current: macrosFocus,
+                ordered: macrosOrder,
+                normalize: goalsViewModel.normalizeSelected,
+                set: { macrosFocus = $0 }
+            )
+        case .personal:
+            EmptyView()
         }
     }
 }

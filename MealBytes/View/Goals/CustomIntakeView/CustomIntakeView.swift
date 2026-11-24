@@ -19,6 +19,13 @@ struct CustomIntakeView: View {
     ]
     
     var body: some View {
+        customIntakeViewContentBody
+            .onChange(of: focus) {
+                handleFocusLoss(focus)
+            }
+    }
+    
+    private var customIntakeViewContentBody: some View {
         Section {
             GoalsNutrientFieldRow(
                 type: .calories,
@@ -51,9 +58,6 @@ struct CustomIntakeView: View {
             )
         } footer: {
             Text("Enter values directly")
-        }
-        .onChange(of: focus) {
-            handleFocusLoss(focus)
         }
     }
     

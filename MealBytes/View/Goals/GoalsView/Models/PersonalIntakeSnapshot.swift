@@ -7,7 +7,7 @@
 
 import SwiftUI
 
-struct PersonalIntakeSnapshot {
+struct PersonalIntakeSnapshot: Equatable {
     let calculatedIntake: String
     let weight: String
     let height: String

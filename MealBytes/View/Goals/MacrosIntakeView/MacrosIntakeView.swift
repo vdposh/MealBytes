@@ -12,6 +12,13 @@ struct MacrosIntakeView: View {
     @Bindable var macrosIntakeViewModel: MacrosIntakeViewModel
     
     var body: some View {
+        macrosIntakeViewContentBody
+            .onChange(of: focus) {
+                handleFocusLoss(focus)
+            }
+    }
+
+    private var macrosIntakeViewContentBody: some View {
         Section(
             footer: Text("Enter macronutrients values to calculate calories.")
         ) {
@@ -41,9 +48,6 @@ struct MacrosIntakeView: View {
                 focus: $focus,
                 focusCase: .protein
             )
-        }
-        .onChange(of: focus) {
-            handleFocusLoss(focus)
         }
     }
     

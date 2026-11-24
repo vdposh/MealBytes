@@ -81,7 +81,6 @@ struct MainView: View {
                 NavigationStack {
                     SearchView(searchViewModel: searchViewModel)
                 }
-                .interactiveDismissDisabled(searchViewModel.isSearchActive)
             }
         }
         .sheet(item: $mainViewModel.selectedFoodItem) { mealItem in

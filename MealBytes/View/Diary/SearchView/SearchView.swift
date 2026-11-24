@@ -36,6 +36,7 @@ struct SearchView: View {
             for: .bottomBar
         )
         .scrollEdgeEffectHidden(for: .bottom)
+        .interactiveDismissDisabled(searchViewModel.isDismissDisabled)
         .onChange(of: editModeState) {
             searchViewModel.handleEditModeChange(editModeState.isEditing)
         }
@@ -164,10 +165,8 @@ struct SearchView: View {
     @ToolbarContentBuilder
     private var cancelEditButton: some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) {
-            Button {
+            Button("Cancel") {
                 exitEditMode()
-            } label: {
-                Text("Cancel")
             }
         }
     }

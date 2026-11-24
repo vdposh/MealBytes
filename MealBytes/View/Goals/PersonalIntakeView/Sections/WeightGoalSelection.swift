@@ -22,7 +22,7 @@ struct WeightGoalSelection: View {
     }
 }
 
-enum WeightGoal: String, CaseIterable {
+enum WeightGoal: String, CaseIterable, Equatable {
     case lose = "Lose"
     case maintain = "Maintain"
     case gain = "Gain"

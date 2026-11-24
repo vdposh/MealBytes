@@ -20,7 +20,8 @@ protocol PersonalIntakeViewModelProtocol {
     func savePersonalIntakeView() async
     func clearPersonalIntake()
     func conditionallyClearPersonalIntake()
-    func makeSnapshot() -> () -> Void
+    func currentSnapshot() -> PersonalIntakeSnapshot
+    func restore(from snapshot: PersonalIntakeSnapshot)
 }
 
 @Observable
@@ -152,8 +153,22 @@ final class PersonalIntakeViewModel {
         isValid = false
     }
 
-    func makeSnapshot() -> () -> Void {
-        let snapshot = PersonalIntakeSnapshot(
+    func restore(from snapshot: PersonalIntakeSnapshot) {
+        weight = snapshot.weight
+        height = snapshot.height
+        selectedSex = snapshot.sex
+        selectedActivity = snapshot.activity
+        selectedWeightUnit = snapshot.weightUnit
+        selectedHeightUnit = snapshot.heightUnit
+        selectedWeightGoal = snapshot.weightGoal
+        selectedDistribution = snapshot.distribution
+        birthDate = snapshot.birthDate
+        calculatedPersonalIntake = snapshot.calculatedIntake
+        isValid = snapshot.isValid
+    }
+
+    func currentSnapshot() -> PersonalIntakeSnapshot {
+        PersonalIntakeSnapshot(
             calculatedIntake: calculatedPersonalIntake,
             weight: weight,
             height: height,
@@ -166,20 +181,6 @@ final class PersonalIntakeViewModel {
             birthDate: birthDate,
             isValid: isValid
         )
-        return { [weak self] in
-            guard let self else { return }
-            calculatedPersonalIntake = snapshot.calculatedIntake
-            weight = snapshot.weight
-            height = snapshot.height
-            selectedSex = snapshot.sex
-            selectedActivity = snapshot.activity
-            selectedWeightUnit = snapshot.weightUnit
-            selectedHeightUnit = snapshot.heightUnit
-            selectedWeightGoal = snapshot.weightGoal
-            selectedDistribution = snapshot.distribution
-            birthDate = snapshot.birthDate
-            isValid = snapshot.isValid
-        }
     }
     
     // MARK: - Save PersonalIntake Data

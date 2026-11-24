@@ -29,7 +29,7 @@ struct ActivityView: View {
     }
 }
 
-enum Activity: String, CaseIterable {
+enum Activity: String, CaseIterable, Equatable {
     case notSelected = ""
     case sedentary = "Sedentary"
     case lightlyActive = "Lightly Active"

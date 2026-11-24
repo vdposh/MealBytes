@@ -21,7 +21,8 @@ protocol CustomIntakeViewModelProtocol {
     func clearCustomIntake()
     func normalizeInputs()
     func energyUnitChanged(to newUnit: EnergyUnit)
-    func makeSnapshot() -> () -> Void
+    func currentSnapshot() -> CustomIntakeSnapshot
+    func restore(from snapshot: CustomIntakeSnapshot)
 }
 
 @Observable
@@ -84,22 +85,22 @@ final class CustomIntakeViewModel {
         carbohydrate = ""
     }
 
-    func makeSnapshot() -> () -> Void {
-        let snapshot = CustomIntakeSnapshot(
+    func restore(from snapshot: CustomIntakeSnapshot) {
+        calories = snapshot.calories
+        protein = snapshot.protein
+        fat = snapshot.fat
+        carbohydrate = snapshot.carbohydrate
+        lastEnergyUnit = snapshot.energyUnit
+    }
+
+    func currentSnapshot() -> CustomIntakeSnapshot {
+        CustomIntakeSnapshot(
             calories: calories,
             protein: protein,
             fat: fat,
             carbohydrate: carbohydrate,
             energyUnit: lastEnergyUnit
         )
-        return { [weak self] in
-            guard let self else { return }
-            calories = snapshot.calories
-            protein = snapshot.protein
-            fat = snapshot.fat
-            carbohydrate = snapshot.carbohydrate
-            lastEnergyUnit = snapshot.energyUnit
-        }
     }
     
     // MARK: - Save CustomIntake Data

@@ -28,7 +28,7 @@ struct MacroDistributionSelection: View {
     }
 }
 
-enum MacroDistribution: String, CaseIterable {
+enum MacroDistribution: String, CaseIterable, Equatable {
     case balanced = "Balanced"
     case lowCarbs = "Low Carbs"
     case highProtein = "High Protein"

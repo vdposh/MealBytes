@@ -19,7 +19,7 @@ struct SexSection: View {
     }
 }
 
-enum Sex: String, CaseIterable {
+enum Sex: String, CaseIterable, Equatable {
     case notSet = "Not Set"
     case male = "Male"
     case female = "Female"

@@ -7,7 +7,7 @@
 
 import SwiftUI
 
-struct MacrosIntakeSnapshot {
+struct MacrosIntakeSnapshot: Equatable {
     let calories: String
     let fat: String
     let carbohydrate: String

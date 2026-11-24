@@ -7,7 +7,7 @@
 
 import SwiftUI
 
-struct CustomIntakeSnapshot {
+struct CustomIntakeSnapshot: Equatable {
     let calories: String
     let protein: String
     let fat: String

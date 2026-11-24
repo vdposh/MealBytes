@@ -7,7 +7,7 @@
 
 import SwiftUI
 
-enum EnergyUnit: String, CaseIterable {
+enum EnergyUnit: String, CaseIterable, Equatable {
     case kcal = "kcal"
     case kj = "kJ"
     

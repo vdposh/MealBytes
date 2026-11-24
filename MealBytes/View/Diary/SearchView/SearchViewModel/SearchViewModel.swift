@@ -758,6 +758,19 @@ final class SearchViewModel {
         }
     }
     
+    var bookmarksMoveAction: ((IndexSet, Int) -> Void)? {
+        guard !isSearchActive else { return nil }
+        
+        return { [weak self] indices, newOffset in
+            guard let self else { return }
+            self.moveBookmarks(
+                from: indices,
+                to: newOffset,
+                in: self.filteredBookmarks
+            )
+        }
+    }
+    
     func isBookmarked(_ food: Food, for mealType: MealType) -> Bool {
         let bookmarked = bookmarkedIdsByType[mealType] ?? []
         return bookmarked.contains(food.searchFoodId)
@@ -1553,6 +1566,14 @@ final class SearchViewModel {
     }
     
     // MARK: - UI Helper
+    var isDismissDisabled: Bool {
+        isSearchActive || isEditingActive
+    }
+
+    var usesRowIndices: Bool {
+        isUpdatingList && !isEditingActive
+    }
+
     func editModeBinding(
         for editModeState: Binding<EditMode>
     ) -> Binding<EditMode> {
@@ -1683,19 +1704,6 @@ final class SearchViewModel {
         
         if query.isEmpty && isSearchActive {
             isSearchActive = false
-        }
-    }
-    
-    var bookmarksMoveAction: ((IndexSet, Int) -> Void)? {
-        guard !isSearchActive else { return nil }
-        
-        return { [weak self] indices, newOffset in
-            guard let self else { return }
-            self.moveBookmarks(
-                from: indices,
-                to: newOffset,
-                in: self.filteredBookmarks
-            )
         }
     }
     

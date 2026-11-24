@@ -90,7 +90,7 @@ struct SearchViewContent: View {
         if searchViewModel.shouldShowBookmarksSection {
             let items = searchViewModel.filteredBookmarks
             Section {
-                if searchViewModel.isUpdatingList && !editModeState.isEditing {
+                if searchViewModel.usesRowIndices {
                     ForEach(items.indices, id: \.self) { index in
                         foodRow(for: items[index])
                     }
@@ -113,7 +113,7 @@ struct SearchViewContent: View {
         if searchViewModel.shouldShowHistorySection {
             let items = searchViewModel.filteredHistory
             Section {
-                if searchViewModel.isUpdatingList && !editModeState.isEditing {
+                if searchViewModel.usesRowIndices {
                     ForEach(items.indices, id: \.self) { index in
                         foodRow(for: items[index])
                     }
@@ -136,7 +136,7 @@ struct SearchViewContent: View {
             
             if !items.isEmpty {
                 Section {
-                    if searchViewModel.isUpdatingList && !editModeState.isEditing {
+                    if searchViewModel.usesRowIndices {
                         ForEach(items.indices, id: \.self) { index in
                             foodRow(for: items[index])
                         }
@@ -172,7 +172,6 @@ struct SearchViewContent: View {
                 showChevron: !editModeState.isEditing
             )
         }
-        .transaction { $0.animation = nil }
         .swipeActions {
             FoodSearchActions(
                 searchViewModel: searchViewModel,
