@@ -31,7 +31,6 @@ final class GoalsViewModel {
     PersonalIntakeViewModelProtocol
     @ObservationIgnored let customIntakeViewModel:
     CustomIntakeViewModelProtocol
-    
     @ObservationIgnored private var initialEditingSnapshot: GoalsEditingSnapshot?
     
     init(
@@ -73,6 +72,7 @@ final class GoalsViewModel {
     }
     
     func clearGoalsView() {
+        clearEditingSnapshot()
         macrosIntakeViewModel.clearMacrosIntake()
         personalIntakeViewModel.clearPersonalIntake()
         customIntakeViewModel.clearCustomIntake()
@@ -92,7 +92,7 @@ final class GoalsViewModel {
         selectedIntakeSource = initialEditingSnapshot.intakeSource
         clearEditingSnapshot()
     }
-    
+
     private func restoreIntakes(
         from snapshot: GoalsEditingSnapshot,
         except source: IntakeSource? = nil
@@ -203,6 +203,10 @@ final class GoalsViewModel {
     }
     
     // MARK: - UI Helper
+    var canSaveSelected: Bool {
+        hasUnsavedChanges && isSelectedValid
+    }
+
     func saveSelected() async {
         let source = selectedIntakeSource
 

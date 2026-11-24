@@ -132,7 +132,6 @@ struct GoalsView: View {
                 isPresented: $goalsViewModel.showDiscardConfirmation
             ) {
                 Button("Discard Changes", role: .destructive) {
-                    goalsViewModel.discardUnsavedChanges()
                     dismiss()
                 }
             } message: {
@@ -147,7 +146,7 @@ struct GoalsView: View {
                     dismiss()
                 }
             }
-            .disabled(!goalsViewModel.isSelectedValid)
+            .disabled(!goalsViewModel.canSaveSelected)
         }
     }
     

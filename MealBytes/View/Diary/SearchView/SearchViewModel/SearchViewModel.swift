@@ -212,7 +212,6 @@ final class SearchViewModel {
         foodAlertTask?.cancel()
         query = ""
         addErrorMessage = ""
-        selectedFood = nil
         isSearchActive = false
         isActivatingEditMode = false
         isEditingActive = false
@@ -222,16 +221,17 @@ final class SearchViewModel {
         isAlertInProgress = false
         isFoodAddedAlertVisible = false
         isSingleAddingLoading = false
+        selectedFood = nil
         addError = nil
         foodAlertTask = nil
     }
     
     func cancelAddMealItems() {
+        pendingMealItems.removeAll()
         addMealItemsTask?.cancel()
-        addMealItemsTask = nil
         isSingleAddingLoading = false
         isAddingLoading = false
-        pendingMealItems.removeAll()
+        addMealItemsTask = nil
     }
     
     // MARK: - Load SearchView Data
