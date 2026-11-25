@@ -11,9 +11,7 @@ struct FoodView: View {
     @State private var mealType: MealType
     @FocusState private var amountFocused: Bool?
     @Environment(\.dismiss) private var dismiss
-    
-    private let isEditingMealItem: Bool
-    
+
     @State private var foodViewModel: FoodViewModel
     
     init(
@@ -29,7 +27,6 @@ struct FoodView: View {
         originalDate: Date? = nil
     ) {
         self._mealType = State(initialValue: mealType)
-        self.isEditingMealItem = isEditingMealItem
         
         _foodViewModel = State(
             initialValue: FoodViewModel(
@@ -57,9 +54,6 @@ struct FoodView: View {
             .safeAreaInset(edge: .bottom) {
                 foodViewSafeArea
             }
-            .interactiveDismissDisabled(
-                isEditingMealItem ? foodViewModel.hasUnsavedChanges : false
-            )
             .onChange(of: amountFocused) {
                 let isFocused = amountFocused == true
                 foodViewModel.handleAmountFocusChange(
@@ -241,21 +235,7 @@ struct FoodView: View {
         case .fromMainView:
             ToolbarItem(placement: .cancellationAction) {
                 Button("Close") {
-                    if foodViewModel.hasUnsavedChanges {
-                        foodViewModel.showDiscardConfirmation = true
-                    } else {
-                        dismiss()
-                    }
-                }
-                .confirmationDialog(
-                    "",
-                    isPresented: $foodViewModel.showDiscardConfirmation
-                ) {
-                    Button("Discard Changes", role: .destructive) {
-                        dismiss()
-                    }
-                } message: {
-                    Text("Do you want to discard your entry changes?")
+                    dismiss()
                 }
             }
 

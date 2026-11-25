@@ -20,7 +20,6 @@ final class FoodViewModel {
     var isBookmarkFilled: Bool = false
     var hasLoadedDetails = false
     var showDatePicker: Bool = false
-    var showDiscardConfirmation: Bool = false
     var foodDetail: FoodDetail? {
         didSet {
             self.selectedServing = nil
@@ -555,7 +554,7 @@ final class FoodViewModel {
     }
     
     // MARK: - Unsaved Changes
-    var hasUnsavedChanges: Bool {
+    private var hasUnsavedChanges: Bool {
         guard let initialPortion else { return false }
         
         let enteredAmount = amount.doubleValue
