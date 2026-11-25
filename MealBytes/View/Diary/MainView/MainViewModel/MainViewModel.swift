@@ -40,9 +40,15 @@ final class MainViewModel {
             handleDateChange(from: oldValue, to: date)
         }
     }
-    var mealItemsByDate: [String: [MealType: [MealItem]]] = [:]
-    var selectedItems = Set<MealItem.ID>()
-    var isAllSelected: Bool = false
+    var mealItemsByDate: [String: [MealType: [MealItem]]] = [:] {
+        didSet {
+            if !selectedItems.isEmpty {
+                selectedItems.formIntersection(selectableItemIDs)
+            }
+        }
+    }
+    private(set) var selectedItems = Set<MealItem.ID>()
+    private var selectionMealType: MealType?
     var nutrientSummaries: [NutrientType: Double]
     var expandedSections: [MealType: Bool] = [:]
     var energyUnit: EnergyUnit = .kcal
@@ -639,6 +645,7 @@ final class MainViewModel {
     private func handleDateChange(from oldDate: Date, to newDate: Date) {
         guard !calendar.isDate(oldDate, inSameDayAs: newDate) else { return }
 
+        selectedItems.removeAll()
         recalculateNutrients(for: newDate)
         expandAllSections()
         isExpanded = false
@@ -693,6 +700,10 @@ final class MainViewModel {
     }
 
     // MARK: - UI Helper
+    var selectButtonTitle: String {
+        "Select"
+    }
+
     func scrollToTop() {
         guard let windowScene = UIApplication
             .shared.connectedScenes.first as? UIWindowScene,
@@ -712,13 +723,24 @@ final class MainViewModel {
             set: { newValue in
                 if newValue.isEditing &&
                     !editModeState.wrappedValue.isEditing {
-                    self.isActivatingEditMode = true
+                    self.requestEditMode()
                 } else {
                     self.isActivatingEditMode = false
                     editModeState.wrappedValue = newValue
+                    if !newValue.isEditing {
+                        self.exitSelectionMode()
+                    }
                 }
             }
         )
+    }
+
+    func requestEditMode(for mealType: MealType? = nil) {
+        guard !isActivatingEditMode else { return }
+
+        selectionMealType = mealType
+        selectedItems.formIntersection(selectableItemIDs)
+        isActivatingEditMode = true
     }
 
     @MainActor
@@ -732,7 +754,11 @@ final class MainViewModel {
             editModeState.wrappedValue = .active
         }
 
-        expandAllSections()
+        if let selectionMealType {
+            setSectionExpanded(for: selectionMealType, to: true)
+        } else {
+            expandAllSections()
+        }
         isActivatingEditMode = false
     }
 
@@ -760,7 +786,9 @@ final class MainViewModel {
             get: { self.selectedItems },
             set: { newValue in
                 withAnimation {
-                    self.selectedItems = newValue
+                    self.selectedItems = newValue.intersection(
+                        self.selectableItemIDs
+                    )
                 }
             }
         )
@@ -783,22 +811,39 @@ final class MainViewModel {
         "The selected food \(selectedItems.count == 1 ? "entry" : "entries") will be deleted"
     }
 
-    var currentDayItemIDs: Set<MealItem.ID> {
-        Set(MealType.allCases.flatMap { filteredItems(for: $0).map(\.id) })
+    var selectionMealTypes: [MealType] {
+        if let selectionMealType {
+            return [selectionMealType]
+        }
+        return MealType.allCases
     }
 
-    var areAllItemsSelected: Bool {
-        !currentDayItemIDs.isEmpty && currentDayItemIDs
-            .isSubset(of: selectedItems)
+    private var selectableMealItems: [MealItem] {
+        selectionMealTypes.flatMap { filteredItems(for: $0) }
     }
 
-    func refreshSelectAllState() {
-        isAllSelected = areAllItemsSelected
+    private var selectableItemIDs: Set<MealItem.ID> {
+        Set(selectableMealItems.map(\.id))
+    }
+
+    var isAllSelected: Bool {
+        !selectedItems.isEmpty && selectedItems == selectableItemIDs
+    }
+
+    func selectAllItems() {
+        withAnimation {
+            selectedItems.formUnion(selectableItemIDs)
+        }
+    }
+
+    func deselectAllItems() {
+        withAnimation {
+            selectedItems.subtract(selectableItemIDs)
+        }
     }
 
     var selectedMealItems: [MealItem] {
-        MealType.allCases.flatMap { filteredItems(for: $0) }
-            .filter { selectedItems.contains($0.id) }
+        selectableMealItems.filter { selectedItems.contains($0.id) }
     }
 
     func prepareDateMoveForSelectedItems() {
@@ -808,9 +853,9 @@ final class MainViewModel {
     }
 
 
-    func exitSelectionMode() {
+    private func exitSelectionMode() {
+        selectionMealType = nil
         selectedItems.removeAll()
-        isAllSelected = false
         showDeleteDialog = false
     }
 

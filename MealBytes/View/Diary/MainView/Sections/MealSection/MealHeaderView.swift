@@ -82,11 +82,22 @@ struct MealHeaderView: View {
             .overlay(alignment: .trailing) {
                 if mainViewModel.hasItems(for: mealType) {
                     Menu {
-                        Button(role: .destructive) {
+                        Button(
+                            mainViewModel.selectButtonTitle,
+                            systemImage: "checkmark.circle"
+                        ) {
+                            mainViewModel.requestEditMode(for: mealType)
+                        }
+                        
+                        Divider()
+                        
+                        Button(
+                            mainViewModel.clearMealTypeAlertTitle,
+                            systemImage: "trash",
+                            role: .destructive
+                        ) {
                             mainViewModel.mealTypeToClear = mealType
                             mainViewModel.showClearMealTypeAlert = true
-                        } label: {
-                            Label("Clear Meal Type", systemImage: "trash")
                         }
                     } label: {
                         Image(systemName: "ellipsis")

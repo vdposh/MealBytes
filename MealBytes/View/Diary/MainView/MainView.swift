@@ -41,11 +41,6 @@ struct MainView: View {
             .onChange(of: mainViewModel.date) {
                 mainViewModel.scrollToTop()
             }
-            .onChange(of: mainViewModel.selectedItems) {
-                withAnimation {
-                    mainViewModel.refreshSelectAllState()
-                }
-            }
             .onChange(of: editModeState) {
                 withAnimation {
                     mainViewModel.isEditingActive = editModeState.isEditing
@@ -147,7 +142,12 @@ struct MainView: View {
     }
 
     private var mealSection: some View {
-        ForEach(MealType.allCases, id: \.self) { mealType in
+        ForEach(
+            editModeState.isEditing
+            ? mainViewModel.selectionMealTypes
+            : MealType.allCases,
+            id: \.self
+        ) { mealType in
             MealSectionView(
                 mainViewModel: mainViewModel,
                 mealType: mealType
@@ -230,14 +230,17 @@ struct MainView: View {
     private var viewingOverflowMenu: some ToolbarContent {
         if mainViewModel.hasMealItems {
             ToolbarOverflowMenu {
-                Button("Select", systemImage: "checklist") {
-                    editModeBinding.wrappedValue = .active
+                Button(
+                    mainViewModel.selectButtonTitle,
+                    systemImage: "checkmark.circle"
+                ) {
+                    mainViewModel.requestEditMode()
                 }
 
                 Divider()
 
                 Button(
-                    "Clear Day",
+                    mainViewModel.clearDayAlertTitle,
                     systemImage: "trash",
                     role: .destructive
                 ) {
@@ -255,8 +258,6 @@ struct MainView: View {
                 withAnimation {
                     editModeBinding.wrappedValue = .inactive
                 }
-
-                mainViewModel.exitSelectionMode()
             }
         }
     }
@@ -294,18 +295,14 @@ struct MainView: View {
         if mainViewModel.isAllSelected {
             ToolbarItem(placement: .bottomBar) {
                 Button("Deselect All") {
-                    mainViewModel.selectedItems.subtract(
-                        mainViewModel.currentDayItemIDs
-                    )
+                    mainViewModel.deselectAllItems()
                 }
                 .fontWeight(.medium)
             }
         } else {
             ToolbarItem(placement: .bottomBar) {
                 Button("Select All") {
-                    mainViewModel.selectedItems.formUnion(
-                        mainViewModel.currentDayItemIDs
-                    )
+                    mainViewModel.selectAllItems()
                 }
                 .fontWeight(.medium)
             }
