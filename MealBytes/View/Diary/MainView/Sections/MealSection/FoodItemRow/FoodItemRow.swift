@@ -39,8 +39,7 @@ struct FoodItemRow: View {
                     mealItem: mealItem,
                     onDate: onDate,
                     onMove: onMove,
-                    onDelete: onDelete,
-                    isContextMenu: true
+                    onDelete: onDelete
                 )
             }
         }

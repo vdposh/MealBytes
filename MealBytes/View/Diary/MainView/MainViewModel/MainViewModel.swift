@@ -35,6 +35,11 @@ protocol MainViewModelProtocol {
 
 @Observable
 final class MainViewModel {
+    private enum DateMoveTarget {
+        case item(MealItem)
+        case selectedItems(originalDate: Date)
+    }
+
     var date = Date() {
         didSet {
             handleDateChange(from: oldValue, to: date)
@@ -55,7 +60,7 @@ final class MainViewModel {
     var selectedMealType: MealType?
     var selectedFoodItem: MealItem?
     var mealTypeToClear: MealType?
-    var itemToMove: MealItem?
+    private var dateMoveTarget: DateMoveTarget?
     var itemMoveDate: Date = Date()
     var intakeSource: String = ""
     var nutrientTargets = NutrientTargets()
@@ -71,7 +76,6 @@ final class MainViewModel {
     var isTodaySelected: Bool = true
     var isEditingActive: Bool = false
     var isActivatingEditMode: Bool = false
-    var isMovingSelectedItemsByDate: Bool = false
 
     @ObservationIgnored let calendar = Calendar.current
 
@@ -241,16 +245,36 @@ final class MainViewModel {
     }
 
     func prepareDateMove(for item: MealItem) {
-        itemToMove = item
+        dateMoveTarget = .item(item)
         itemMoveDate = item.date
         showItemDatePicker = true
     }
 
-    func moveSelectedItemsToDate(to date: Date) {
-        let items = selectedMealItems
-        isMovingSelectedItemsByDate = false
-        exitSelectionMode()
-        items.forEach { moveMealItem($0, date: date) }
+    func prepareDateMoveForSelectedItems() {
+        dateMoveTarget = .selectedItems(originalDate: date)
+        itemMoveDate = date
+        showItemDatePicker = true
+    }
+
+    func confirmDateMove(onExitEditMode: () -> Void) {
+        guard let dateMoveTarget, canConfirmDateMove() else { return }
+
+        self.dateMoveTarget = nil
+        let targetDate = itemMoveDate
+
+        switch dateMoveTarget {
+        case .item(let item):
+            moveMealItem(item, date: targetDate)
+        case .selectedItems:
+            let items = selectedMealItems
+            exitSelectionMode()
+            items.forEach { moveMealItem($0, date: targetDate) }
+            onExitEditMode()
+        }
+    }
+
+    func dismissDateMove() {
+        dateMoveTarget = nil
     }
 
     func moveSelectedItems(to mealType: MealType) {
@@ -638,6 +662,20 @@ final class MainViewModel {
     }
 
     // MARK: - Date
+    func canConfirmDateMove() -> Bool {
+        guard let dateMoveTarget else { return false }
+
+        let originalDate: Date
+        switch dateMoveTarget {
+        case .item(let item):
+            originalDate = item.date
+        case .selectedItems(let date):
+            originalDate = date
+        }
+
+        return !calendar.isDate(itemMoveDate, inSameDayAs: originalDate)
+    }
+
     private func dateKey(for date: Date) -> String {
         date.formatted(.iso8601.year().month().day())
     }
@@ -672,47 +710,9 @@ final class MainViewModel {
         }
     }
 
-    // MARK: - Alert
-    var clearDayAlertTitle: String {
-        "Clear Day"
-    }
-
-    var clearDayAlertMessage: String {
-        "Delete all food logs for \(formattedDateForAlert())?"
-    }
-
-    func formattedDateForAlert() -> String {
-        switch date.relativeDay {
-        case .none:
-            date.formatted(date: .long, time: .omitted)
-        default:
-            date.relativeDay.rawValue
-        }
-    }
-
-    var clearMealTypeAlertTitle: String {
-        "Clear Meal Type"
-    }
-
-    var clearMealTypeAlertMessage: String {
-        guard let mealTypeToClear else { return "" }
-        return "Delete all entries in \(mealTypeToClear.rawValue)"
-    }
-
-    // MARK: - UI Helper
+    // MARK: - Edit Mode
     var selectButtonTitle: String {
         "Select"
-    }
-
-    func scrollToTop() {
-        guard let windowScene = UIApplication
-            .shared.connectedScenes.first as? UIWindowScene,
-              let rootView = windowScene
-            .windows.first?.rootViewController?.view else {
-            return
-        }
-
-        rootView.findScrollView()?.scrollToTop()
     }
 
     func editModeBinding(
@@ -811,7 +811,11 @@ final class MainViewModel {
         "The selected food \(selectedItems.count == 1 ? "entry" : "entries") will be deleted"
     }
 
-    var selectionMealTypes: [MealType] {
+    func visibleMealTypes(isEditing: Bool) -> [MealType] {
+        isEditing ? selectionMealTypes : MealType.allCases
+    }
+
+    private var selectionMealTypes: [MealType] {
         if let selectionMealType {
             return [selectionMealType]
         }
@@ -827,7 +831,11 @@ final class MainViewModel {
     }
 
     var isAllSelected: Bool {
-        !selectedItems.isEmpty && selectedItems == selectableItemIDs
+        hasSelectedItems && selectedItems == selectableItemIDs
+    }
+
+    var hasSelectedItems: Bool {
+        !selectedItems.isEmpty
     }
 
     func selectAllItems() {
@@ -846,17 +854,57 @@ final class MainViewModel {
         selectableMealItems.filter { selectedItems.contains($0.id) }
     }
 
-    func prepareDateMoveForSelectedItems() {
-        itemMoveDate = date
-        isMovingSelectedItemsByDate = true
-        showItemDatePicker = true
-    }
-
-
     private func exitSelectionMode() {
         selectionMealType = nil
         selectedItems.removeAll()
         showDeleteDialog = false
+    }
+    
+    // MARK: - Alert
+    var clearDayAlertTitle: String {
+        "Clear Day"
+    }
+
+    var clearDayAlertMessage: String {
+        "Delete all food logs for \(formattedDateForAlert())?"
+    }
+    
+    var deleteAllAlertTitle: String {
+        "Delete All"
+    }
+
+    func formattedDateForAlert() -> String {
+        switch date.relativeDay {
+        case .none:
+            date.formatted(date: .long, time: .omitted)
+        default:
+            date.relativeDay.rawValue
+        }
+    }
+
+    var clearMealTypeAlertTitle: String {
+        "Clear Meal Type"
+    }
+
+    var clearMealTypeAlertMessage: String {
+        guard let mealTypeToClear else { return "" }
+        return "Delete all entries in \(mealTypeToClear.rawValue)"
+    }
+
+    // MARK: - UI Helper
+    var navigationSubtitle: String {
+        date.formattedWeekdayDate()
+    }
+
+    func foodEditingValues(
+        for item: MealItem
+    ) -> (food: Food, amount: String) {
+        let food = Food(
+            searchFoodId: item.foodId,
+            searchFoodName: item.foodName,
+            searchFoodDescription: ""
+        )
+        return (food, item.amount.asDecimal(grouping: false))
     }
 
     func navigateToSearch(for mealType: MealType) {

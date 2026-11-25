@@ -14,7 +14,7 @@ struct MainView: View {
     var body: some View {
         mainViewContentBody
             .navigationTitle(mainViewModel.navigationTitle)
-            .navigationSubtitle(mainViewModel.date.formattedWeekdayDate())
+            .navigationSubtitle(mainViewModel.navigationSubtitle)
             .environment(\.editMode, editModeBinding)
             .toolbarTitleDisplayMode(
                 editModeState.isEditing ? .inline : .inlineLarge
@@ -32,14 +32,11 @@ struct MainView: View {
                 mainViewModel.clearDayAlertTitle,
                 isPresented: $mainViewModel.showClearDayAlert
             ) {
-                Button("Delete All", role: .destructive) {
+                Button(mainViewModel.deleteAllAlertTitle, role: .destructive) {
                     mainViewModel.clearDay()
                 }
             } message: {
                 Text(mainViewModel.clearDayAlertMessage)
-            }
-            .onChange(of: mainViewModel.date) {
-                mainViewModel.scrollToTop()
             }
             .onChange(of: editModeState) {
                 withAnimation {
@@ -60,6 +57,7 @@ struct MainView: View {
             mealSection
             nutrientTotalsButtonView
         }
+        .scrollToTop(onChangeOf: mainViewModel.date)
         .disabled(mainViewModel.showDeleteDialog)
         .sheet(isPresented: $mainViewModel.showGoals, onDismiss: {
             mainViewModel.goalsViewModel.discardUnsavedChanges()
@@ -79,17 +77,15 @@ struct MainView: View {
             }
         }
         .sheet(item: $mainViewModel.selectedFoodItem) { mealItem in
+            let editingValues = mainViewModel.foodEditingValues(for: mealItem)
+
             NavigationStack {
                 FoodView(
                     mealType: mealItem.mealType,
-                    food: Food(
-                        searchFoodId: mealItem.foodId,
-                        searchFoodName: mealItem.foodName,
-                        searchFoodDescription: ""
-                    ),
+                    food: editingValues.food,
                     searchViewModel: mainViewModel.searchViewModel,
                     mainViewModel: mainViewModel,
-                    amount: mealItem.amount.asDecimal(grouping: false),
+                    amount: editingValues.amount,
                     measurementDescription: mealItem.measurementDescription,
                     isEditingMealItem: true,
                     originalCreatedAt: mealItem.createdAt,
@@ -100,29 +96,14 @@ struct MainView: View {
         }
         .sheet(
             isPresented: $mainViewModel.showItemDatePicker,
-            onDismiss: {
-                mainViewModel.isMovingSelectedItemsByDate = false
-            }
+            onDismiss: mainViewModel.dismissDateMove
         ) {
             DatePickerSheet(
                 selectedDate: $mainViewModel.itemMoveDate,
                 isPresented: $mainViewModel.showItemDatePicker,
+                canConfirm: mainViewModel.canConfirmDateMove,
                 onConfirm: {
-                    if mainViewModel.isMovingSelectedItemsByDate {
-                        mainViewModel.moveSelectedItemsToDate(
-                            to: mainViewModel.itemMoveDate
-                        )
-                        
-                        withAnimation {
-                            editModeBinding.wrappedValue = .inactive
-                        }
-                    } else if let item = mainViewModel.itemToMove {
-                        mainViewModel
-                            .moveMealItem(
-                                item,
-                                date: mainViewModel.itemMoveDate
-                            )
-                    }
+                    mainViewModel.confirmDateMove(onExitEditMode: exitEditMode)
                 }
             )
         }
@@ -143,9 +124,7 @@ struct MainView: View {
 
     private var mealSection: some View {
         ForEach(
-            editModeState.isEditing
-            ? mainViewModel.selectionMealTypes
-            : MealType.allCases,
+            mainViewModel.visibleMealTypes(isEditing: editModeState.isEditing),
             id: \.self
         ) { mealType in
             MealSectionView(
@@ -249,22 +228,20 @@ struct MainView: View {
             }
         }
     }
-
+    
     // MARK: - Editing Buttons
     @ToolbarContentBuilder
     private var cancelEditButton: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
             Button("Cancel") {
-                withAnimation {
-                    editModeBinding.wrappedValue = .inactive
-                }
+                exitEditMode()
             }
         }
     }
 
     @ToolbarContentBuilder
     private var editOverflowMenu: some ToolbarContent {
-        if !mainViewModel.selectedItems.isEmpty {
+        if mainViewModel.hasSelectedItems {
             ToolbarOverflowMenu {
                 Button("Date", systemImage: "calendar") {
                     mainViewModel.prepareDateMoveForSelectedItems()
@@ -273,11 +250,9 @@ struct MainView: View {
                 Menu {
                     Picker(
                         "Move to...",
-                        selection: mainViewModel.mealTypeSelectionBinding {
-                            withAnimation {
-                                editModeBinding.wrappedValue = .inactive
-                            }
-                        }
+                        selection: mainViewModel.mealTypeSelectionBinding(
+                            onExitEditMode: exitEditMode
+                        )
                     ) {
                         ForEach(MealType.allCases, id: \.self) { meal in
                             Text(meal.rawValue).tag(meal as MealType?)
@@ -320,7 +295,7 @@ struct MainView: View {
                 Image(systemName: "trash")
             }
             .transaction { $0.animation = nil }
-            .disabled(mainViewModel.selectedItems.isEmpty)
+            .disabled(!mainViewModel.hasSelectedItems)
             .confirmationDialog(
                 "",
                 isPresented: $mainViewModel.showDeleteDialog
@@ -330,10 +305,7 @@ struct MainView: View {
                     role: .destructive
                 ) {
                     mainViewModel.deleteSelectedItems()
-
-                    withAnimation {
-                        editModeBinding.wrappedValue = .inactive
-                    }
+                    exitEditMode()
                 }
             } message: {
                 Text(mainViewModel.selectedItemsDeleteMessage)
@@ -344,6 +316,12 @@ struct MainView: View {
     // MARK: - UI Helper
     private var editModeBinding: Binding<EditMode> {
         mainViewModel.editModeBinding(for: $editModeState)
+    }
+
+    private func exitEditMode() {
+        withAnimation {
+            editModeBinding.wrappedValue = .inactive
+        }
     }
 }
 

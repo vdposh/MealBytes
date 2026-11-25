@@ -12,17 +12,12 @@ struct FoodItemActions: View {
     let onDate: () -> Void
     let onMove: (MealType) -> Void
     let onDelete: () -> Void
-    var isContextMenu: Bool = false
     
     var body: some View {
-        if isContextMenu {
-            dateButton
-            moveButton
-            Divider()
-            deleteButton
-        } else {
-            deleteButton
-        }
+        dateButton
+        moveButton
+        Divider()
+        deleteButton
     }
     
     private var dateButton: some View {

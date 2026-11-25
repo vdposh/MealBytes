@@ -41,7 +41,7 @@ struct MealHeaderView: View {
             mainViewModel.clearMealTypeAlertTitle,
             isPresented: $mainViewModel.showClearMealTypeAlert
         ) {
-            Button("Delete All", role: .destructive) {
+            Button(mainViewModel.deleteAllAlertTitle, role: .destructive) {
                 if let mealType = mainViewModel.mealTypeToClear {
                     mainViewModel.clearMealType(mealType)
                     mainViewModel.mealTypeToClear = nil
@@ -140,6 +140,14 @@ struct MealHeaderView: View {
 
     @ViewBuilder
     private func foodRow(for item: MealItem) -> some View {
+        let deleteItem = {
+            mainViewModel.deleteMealItemMainView(
+                with: item.id,
+                for: mealType,
+                on: nil
+            )
+        }
+
         FoodItemRow(
             mealItem: item,
             mealType: mealType,
@@ -149,27 +157,11 @@ struct MealHeaderView: View {
             onSelect: { mainViewModel.selectedFoodItem = item },
             onDate: { mainViewModel.prepareDateMove(for: item) },
             onMove: { mainViewModel.moveMealItem(item, to: $0) },
-            onDelete: {
-                mainViewModel.deleteMealItemMainView(
-                    with: item.id,
-                    for: mealType,
-                    on: nil
-                )
-            }
+            onDelete: deleteItem
         )
         .swipeActions {
-            FoodItemActions(
-                mealItem: item,
-                onDate: { mainViewModel.prepareDateMove(for: item) },
-                onMove: { mainViewModel.moveMealItem(item, to: $0) },
-                onDelete: {
-                    mainViewModel.deleteMealItemMainView(
-                        with: item.id,
-                        for: mealType,
-                        on: nil
-                    )
-                }
-            )
+            Button(role: .destructive, action: deleteItem)
+                .labelStyle(.titleAndIcon)
         }
     }
 
