@@ -9,15 +9,20 @@ import SwiftUI
 
 struct NutrientTotalsSheet: View {
     @Environment(\.dismiss) private var dismiss
-    
     let nutrients: [NutrientValue]
+    let macroGoals: [NutrientType: Double]
     let hasMealItems: Bool
+    @Binding var percentageMode: PercentageMode
     
     var body: some View {
         NavigationStack {
             if hasMealItems {
                 Form {
-                    NutrientValueSection(nutrients: nutrients)
+                    NutrientValueSection(
+                        nutrients: nutrients,
+                        macroGoals: macroGoals,
+                        percentageMode: $percentageMode
+                    )
                 }
                 .environment(\.defaultMinListRowHeight, 42)
                 .navigationTitle("Nutrient Totals")

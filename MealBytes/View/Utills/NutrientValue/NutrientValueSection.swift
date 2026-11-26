@@ -9,19 +9,27 @@ import SwiftUI
 
 struct NutrientValueSection: View {
     let nutrients: [NutrientValue]
+    var macroGoals: [NutrientType: Double] = [:]
+    var percentageMode: Binding<PercentageMode> = .constant(.dailyValue)
     var isFoodView: Bool = false
     
     var body: some View {
+        let showsDailyValueNote = !isFoodView &&
+        percentageMode.wrappedValue == .dailyValue
+
         ForEach(
             Array(nutrients.enumerated()),
             id: \.element.id
-        ) { index, nutrient in
+        ) {
+            index,
+            nutrient in
             let isNutrientTotals = (
                 nutrient.type == .calories || nutrient.type == .protein
             ) && !isFoodView
             let isNutrientTotalsCalories = nutrient.type == .calories &&
             !isFoodView
-            let isLastElement = index == nutrients.count - 1 && isFoodView
+            let hideLastSeparator = index == nutrients.count - 1 &&
+            !showsDailyValueNote
             
             VStack(spacing: 0) {
                 nutrientRow(for: nutrient)
@@ -35,13 +43,18 @@ struct NutrientValueSection: View {
                 }
             }
             .listRowSeparator(
-                isNutrientTotals || isLastElement ? .hidden : .visible,
+                isNutrientTotals || hideLastSeparator ? .hidden : .visible,
                 edges: .bottom
             )
             
             if isNutrientTotalsCalories {
-                Picker("", selection: .constant(1)) {
-                    Text("% Daily Value*").tag(1)
+                Picker("", selection: percentageMode) {
+                    ForEach(
+                        PercentageMode.allCases,
+                        id: \.self
+                    ) { mode in
+                        Text(mode.title).tag(mode)
+                    }
                 }
                 .tint(.accent)
                 .frame(maxWidth: .infinity, alignment: .trailing)
@@ -51,7 +64,7 @@ struct NutrientValueSection: View {
         .transaction { $0.animation = nil }
         .listRowInsets(.vertical, 0)
         
-        if !isFoodView {
+        if showsDailyValueNote {
             LearnMoreTextView()
         }
     }
@@ -65,7 +78,7 @@ struct NutrientValueSection: View {
         
         HStack {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
-               if isAddedSugars {
+                if isAddedSugars {
                     Text("Includes \(nutrient.formattedValue) Added Sugars")
                         .frame(
                             maxWidth: isNutritionFacts ? .infinity : nil,
@@ -93,14 +106,22 @@ struct NutrientValueSection: View {
                 alignment: .leading
             )
             
-            if !isNutritionFacts, let dailyValue = nutrient.type.dailyValue {
-                Text((nutrient.value / dailyValue).asPercentage())
+            if !isNutritionFacts, let percentage = percentage(for: nutrient) {
+                Text(percentage)
             }
         }
         .lineLimit(1)
         .font(isFoodView ? nil : (isCalories ? .title2 : nil))
         .padding(.leading, nutrient.type.leadingPadding)
         .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+    }
+
+    private func percentage(for nutrient: NutrientValue) -> String? {
+        let target = switch percentageMode.wrappedValue {
+        case .dailyValue: nutrient.type.dailyValue
+        case .myGoals: macroGoals[nutrient.type]
+        }
+        return nutrient.formattedPercentage(of: target)
     }
 }
 

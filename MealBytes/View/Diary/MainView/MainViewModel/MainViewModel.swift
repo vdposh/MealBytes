@@ -35,11 +35,6 @@ protocol MainViewModelProtocol {
 
 @Observable
 final class MainViewModel {
-    private enum DateMoveTarget {
-        case item(MealItem)
-        case selectedItems(originalDate: Date)
-    }
-
     var date = Date() {
         didSet {
             handleDateChange(from: oldValue, to: date)
@@ -53,14 +48,16 @@ final class MainViewModel {
         }
     }
     private(set) var selectedItems = Set<MealItem.ID>()
+    private var percentageMode: PercentageMode?
+    private var dateMoveTarget: DateMoveTarget?
     private var selectionMealType: MealType?
+    
     var nutrientSummaries: [NutrientType: Double]
     var expandedSections: [MealType: Bool] = [:]
     var energyUnit: EnergyUnit = .kcal
     var selectedMealType: MealType?
     var selectedFoodItem: MealItem?
     var mealTypeToClear: MealType?
-    private var dateMoveTarget: DateMoveTarget?
     var itemMoveDate: Date = Date()
     var intakeSource: String = ""
     var nutrientTargets = NutrientTargets()
@@ -108,6 +105,7 @@ final class MainViewModel {
         async let mealItemsTask: () = loadMealItemsMainView()
         async let displayGoalsTask: () = loadDisplayGoalsMainView()
         async let energyUnitTask: () = loadEnergyUnitMainView()
+        async let percentageModeTask: () = loadPercentageMode()
         async let intakeTask: () = loadIntakeMainView()
         async let bookmarksTask: () = searchViewModel.loadSearchViewData()
 
@@ -116,7 +114,8 @@ final class MainViewModel {
             displayGoalsTask,
             intakeTask,
             bookmarksTask,
-            energyUnitTask
+            energyUnitTask,
+            percentageModeTask
         )
 
         await goalsViewModel.loadGoalsData()
@@ -153,6 +152,7 @@ final class MainViewModel {
         isEditingActive = false
         isActivatingEditMode = false
         selectedMealType = nil
+        percentageMode = nil
 
         exitSelectionMode()
         expandAllSections()
@@ -439,6 +439,41 @@ final class MainViewModel {
         }
     }
 
+    // MARK: - Percentage Mode
+    private func loadPercentageMode() async {
+        let shouldLoad = await MainActor.run {
+            percentageMode == nil
+        }
+        guard shouldLoad else { return }
+
+        do {
+            let mode = try await firestore.loadPercentageModeFirestore()
+
+            await MainActor.run {
+                guard percentageMode == nil else { return }
+                percentageMode = mode
+            }
+        } catch {
+            Logger.main
+                .error(
+                    "loadPercentageMode failed: \(error.localizedDescription)"
+                )
+        }
+    }
+
+    private func setPercentageMode(_ mode: PercentageMode) {
+        guard (percentageMode ?? .dailyValue) != mode else { return }
+
+        percentageMode = mode
+
+        firestore.savePercentageModeFirestore(mode) { error in
+            guard let error else { return }
+            Logger.main.error(
+                "setPercentageMode failed: \(error.localizedDescription)"
+            )
+        }
+    }
+
     // MARK: - Load Intake
     private func loadIntakeMainView() async {
         do {
@@ -610,6 +645,14 @@ final class MainViewModel {
     }
 
     // MARK: - Filtered Nutrients
+    var macroGoals: [NutrientType: Double] {
+        [
+            .fat: nutrientTargets.fat,
+            .carbohydrate: nutrientTargets.carbs,
+            .protein: nutrientTargets.protein
+        ]
+    }
+
     var filteredNutrientValues: [NutrientValue] {
         NutrientValueProvider().fromSummary(
             nutrientSummaries,
@@ -892,6 +935,13 @@ final class MainViewModel {
     }
 
     // MARK: - UI Helper
+    var percentageModeBinding: Binding<PercentageMode> {
+        Binding(
+            get: { self.percentageMode ?? .dailyValue },
+            set: { self.setPercentageMode($0) }
+        )
+    }
+
     var navigationSubtitle: String {
         date.formattedWeekdayDate()
     }
@@ -928,6 +978,11 @@ final class MainViewModel {
     func entryCountText(for mealType: MealType) -> String {
         let count = filteredItems(for: mealType).count
         return count == 1 ? "1 entry" : "\(count) entries"
+    }
+    
+    private enum DateMoveTarget {
+        case item(MealItem)
+        case selectedItems(originalDate: Date)
     }
 }
 

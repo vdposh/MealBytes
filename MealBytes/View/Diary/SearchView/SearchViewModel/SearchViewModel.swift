@@ -1566,7 +1566,7 @@ final class SearchViewModel {
     
     // MARK: - UI Helper
     var isDismissDisabled: Bool {
-        isSearchActive || isEditingActive
+        (isSearchActive && !query.isEmpty) || isEditingActive
     }
 
     var queryBinding: Binding<String> {
@@ -1747,28 +1747,16 @@ final class SearchViewModel {
         let bookmarks = selectedBookmarksCount
         let recent = selectedHistoryCount
         
-        let bookmarksText = bookmarks == 1
-        ? "1 selected bookmark"
-        : "\(bookmarks) selected bookmarks"
-        
-        let recentText: String
-        if bookmarks == 0 {
-            recentText = recent == 1
-            ? "1 selected recent log"
-            : "\(recent) selected recent logs"
-        } else {
-            recentText = recent == 1
-            ? "1 recent log"
-            : "\(recent) recent logs"
-        }
+        let bookmarkNoun = bookmarks == 1 ? "bookmark" : "bookmarks"
+        let recentNoun = recent == 1 ? "recent log" : "recent logs"
         
         let target: String
         if recent == 0 {
-            target = bookmarksText
+            target = "\(bookmarks) selected \(bookmarkNoun)"
         } else if bookmarks == 0 {
-            target = recentText
+            target = "\(recent) selected \(recentNoun)"
         } else {
-            target = "\(bookmarksText) and \(recentText)"
+            target = "\(bookmarks) \(bookmarkNoun) and \(recent) \(recentNoun)"
         }
         
         return "\(target) will be deleted."
@@ -1804,22 +1792,6 @@ enum ListSegment: String, CaseIterable {
     case all = "All Logs"
     case bookmarks = "Bookmarks"
     case recent = "Recent"
-    
-    var systemImage: String {
-        switch self {
-        case .all: "line.3.horizontal.decrease"
-        case .bookmarks: "bookmark"
-        case .recent: "clock"
-        }
-    }
-    
-    var toolbarSystemImage: String {
-        switch self {
-        case .all: "line.3.horizontal.decrease"
-        case .bookmarks: "bookmark.fill"
-        case .recent: "clock.fill"
-        }
-    }
 }
 
 extension SearchViewModel: SearchViewModelProtocol {}

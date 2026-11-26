@@ -110,7 +110,9 @@ struct MainView: View {
         .sheet(isPresented: $mainViewModel.showNutrientTotals) {
             NutrientTotalsSheet(
                 nutrients: mainViewModel.filteredNutrientValues,
-                hasMealItems: mainViewModel.hasMealItems
+                macroGoals: mainViewModel.macroGoals,
+                hasMealItems: mainViewModel.hasMealItems,
+                percentageMode: mainViewModel.percentageModeBinding
             )
         }
     }

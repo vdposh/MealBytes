@@ -32,7 +32,24 @@ struct NutrientValue: Identifiable {
         value.asWhole(unit: unit.unitDescription(for: value))
     }
     
+    func formattedPercentage(of target: Double?) -> String? {
+        guard let target, target > 0, target.isFinite else { return nil }
+        return (value / target).asPercentage()
+    }
+
     var displayTitle: String {
         [.fat, .carbohydrate].contains(type) ? type.longTitle : type.title
+    }
+}
+
+enum PercentageMode: String, CaseIterable {
+    case dailyValue
+    case myGoals
+
+    var title: String {
+        switch self {
+        case .dailyValue: "% Daily Value*"
+        case .myGoals: "% My Goals"
+        }
     }
 }

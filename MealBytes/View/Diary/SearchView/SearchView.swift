@@ -68,13 +68,12 @@ struct SearchView: View {
             deleteItemsButton
         } else {
             closeButton
-            filterButton
             selectButton
             
             DefaultToolbarItem(kind: .search, placement: .bottomBar)
-            
-            mealTypePicker
         }
+
+        mealTypePicker
     }
     
     // MARK: - Viewing Buttons
@@ -94,10 +93,8 @@ struct SearchView: View {
     private var selectButton: some ToolbarContent {
         if searchViewModel.shouldShowSelect {
             ToolbarItem(placement: .topBarTrailing) {
-                Button {
+                Button("Select") {
                     enterEditMode()
-                } label: {
-                    Image(systemName: "checklist")
                 }
             }
         }
@@ -107,55 +104,30 @@ struct SearchView: View {
     private var mealTypePicker: some ToolbarContent {
         if !searchViewModel.isAddingLoading {
             ToolbarTitleMenu {
+                if !searchViewModel.isEditingActive {
+                    Picker(
+                        "Meal Type",
+                        selection: searchViewModel.mealTypeBinding
+                    ) {
+                        ForEach(MealType.allCases, id: \.self) { meal in
+                            Text(meal.rawValue).tag(meal)
+                        }
+                    }
+                    .labelsVisibility(.visible)
+                }
+
                 Picker(
-                    "Meal Type",
-                    selection: searchViewModel.mealTypeBinding
+                    "Filter:",
+                    selection: searchViewModel.segmentBinding
                 ) {
-                    ForEach(MealType.allCases, id: \.self) { meal in
-                        Text(meal.rawValue).tag(meal)
+                    ForEach(ListSegment.allCases, id: \.self) { segment in
+                        Text(segment.rawValue)
+                            .tag(segment)
                     }
                 }
+                .labelsVisibility(.visible)
             }
         }
-    }
-    
-    // MARK: - Filter
-    @ToolbarContentBuilder
-    private var filterButton: some ToolbarContent {
-        if searchViewModel.shouldShowFilter {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    filterPicker
-                } label: {
-                    filterLabel
-                }
-                .transaction { $0.animation = nil }
-            }
-        }
-    }
-    
-    @ViewBuilder
-    private var filterPicker: some View {
-        Picker("Filter:", selection: searchViewModel.segmentBinding) {
-            ForEach(ListSegment.allCases, id: \.self) { segment in
-                Label {
-                    Text(segment.rawValue)
-                } icon: {
-                    Image(systemName: segment.systemImage)
-                }
-                .tag(segment)
-            }
-        }
-        .labelsVisibility(.visible)
-    }
-    
-    private var filterLabel: some View {
-        Image(systemName: searchViewModel.selectedSegment.toolbarSystemImage)
-            .font(
-                searchViewModel.selectedSegment == .bookmarks
-                ? .subheadline
-                : nil
-            )
     }
     
     // MARK: - Editing Buttons

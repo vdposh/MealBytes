@@ -28,6 +28,7 @@ protocol FirebaseFirestoreProtocol {
     func loadCurrentIntakeFirestore() async throws -> CurrentIntake
     func loadDisplayGoalsFirestore() async throws -> Bool
     func loadEnergyUnitFirestore() async throws -> String
+    func loadPercentageModeFirestore() async throws -> PercentageMode
     func addMealItemFirestore(_ mealItem: MealItem) async throws
     func addMealItemsFirestoreBatch(_ mealItems: [MealItem]) async throws
     func addBookmarkFirestore(
@@ -58,6 +59,10 @@ protocol FirebaseFirestoreProtocol {
     func saveDisplayGoalsFirestore(_ disabled: Bool) async throws
     func saveSelectedSegmentFirestore(_ segment: String) async throws
     func saveEnergyUnitFirestore(_ unit: String) async throws
+    func savePercentageModeFirestore(
+        _ mode: PercentageMode,
+        completion: @escaping (Error?) -> Void
+    )
     func updateMealItemFirestore(_ mealItem: MealItem) async throws
     func deleteMealItemFirestore(_ mealItem: MealItem) async throws
     func deleteMealItemsFirestore(on date: Date) async throws
@@ -604,6 +609,42 @@ final class FirebaseFirestore: FirebaseFirestoreProtocol {
             .collection("ProfileView")
             .document("EnergyUnit")
             .setData(["unit": unit])
+    }
+
+    // MARK: - Percentage Mode
+    func loadPercentageModeFirestore() async throws -> PercentageMode {
+        let snapshot = try await percentageModeDocument().getDocument()
+        guard let mode = snapshot.data()?["mode"] as? String else {
+            return .dailyValue
+        }
+
+        return PercentageMode(rawValue: mode) ?? .dailyValue
+    }
+
+    func savePercentageModeFirestore(
+        _ mode: PercentageMode,
+        completion: @escaping (Error?) -> Void
+    ) {
+        do {
+            let document = try percentageModeDocument()
+            document.setData(
+                ["mode": mode.rawValue],
+                merge: true,
+                completion: completion
+            )
+        } catch {
+            completion(error)
+        }
+    }
+
+    private func percentageModeDocument() throws -> DocumentReference {
+        let uid = try currentUID
+
+        return firestore
+            .collection("Users")
+            .document(uid)
+            .collection("ProfileView")
+            .document("NutrientPercentageMode")
     }
     
     // MARK: - Current User

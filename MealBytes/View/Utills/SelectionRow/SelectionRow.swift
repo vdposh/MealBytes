@@ -8,6 +8,9 @@
 import SwiftUI
 
 struct SelectionRow: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var selectionAtAppearance: Bool?
+
     let title: String
     var icon: String? = nil
     var description: String? = nil
@@ -18,18 +21,22 @@ struct SelectionRow: View {
     var body: some View {
         Button {
             action()
+            dismiss()
         } label: {
             content
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.trailing, 50)
                 .overlay(alignment: .trailing) {
-                    if isSelected {
+                    if selectionAtAppearance ?? isSelected {
                         Image(systemName: "checkmark")
                             .font(.headline)
                             .foregroundStyle(checkmarkColor)
                             .padding(.trailing, 2)
                     }
                 }
+        }
+        .task {
+            selectionAtAppearance = isSelected
         }
     }
     
