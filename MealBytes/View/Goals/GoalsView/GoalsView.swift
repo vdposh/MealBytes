@@ -24,7 +24,7 @@ struct GoalsView: View {
     
     var body: some View {
         goalsViewContentBody
-            .navigationTitle("Goals")
+            .navigationTitle(goalsViewModel.selectedIntakeSource.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 goalsViewToolbar
@@ -36,10 +36,9 @@ struct GoalsView: View {
             .onChange(of: goalsViewModel.currentEditingSnapshot) {
                 goalsViewModel.refreshHasUnsavedChanges()
             }
-            .navigationDestination(
-                isPresented: $goalsViewModel.showIntakeSource
-            ) {
-                IntakeSourceView(goalsViewModel: goalsViewModel)
+            .onChange(of: goalsViewModel.selectedIntakeSource) {
+                macrosFocus = nil
+                customFocus = nil
             }
             .task {
                 goalsViewModel.beginEditing()
@@ -50,7 +49,6 @@ struct GoalsView: View {
     private var goalsViewContentBody: some View {
         Form {
             goalsViewBuilder
-            intakeSourceSection
         }
     }
 
@@ -83,41 +81,21 @@ struct GoalsView: View {
         }
     }
     
-    private var intakeSourceSection: some View {
-        Section {
-            Button {
-                goalsViewModel.showIntakeSource = true
-                macrosFocus = nil
-                customFocus = nil
-            } label: {
-                LabeledContent {
-                    HStack(spacing: 10) {
-                        Text(goalsViewModel.selectedIntakeSource.title)
-                            .lineLimit(1)
-                        
-                        Image(systemName: "chevron.right")
-                            .font(.footnote)
-                            .fontWeight(.bold)
-                            .foregroundStyle(Color(.placeholderText))
-                            .padding(.trailing, 2)
-                    }
-                } label: {
-                    Label {
-                        Text("Goal Source")
-                            .foregroundStyle(Color.primary)
-                    } icon: {
-                        Image(systemName: "target")
-                            .fontWeight(.medium)
-                            .foregroundStyle(.customRed)
-                    }
-                }
-            }
-        }
-    }
-    
     // MARK: - Toolbar
     @ToolbarContentBuilder
     private var goalsViewToolbar: some ToolbarContent {
+        ToolbarTitleMenu {
+            Picker(
+                "Goal Source",
+                selection: $goalsViewModel.selectedIntakeSource
+            ) {
+                ForEach(IntakeSource.allCases, id: \.self) { source in
+                    Text(source.title).tag(source)
+                }
+            }
+            .labelsVisibility(.visible)
+        }
+
         ToolbarItem(placement: .cancellationAction) {
             Button("Close") {
                 goalsViewModel.refreshHasUnsavedChanges()

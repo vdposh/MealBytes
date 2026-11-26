@@ -13,7 +13,7 @@
 ## Architecture and state
 
 - Keep view layout and presentation in SwiftUI views. Put data loading, persistence, calculations, selection state, and mutations in the relevant view model.
-- Move UI text and small view-facing helper properties out of views and into the relevant view model's `// MARK: - UI Helper` section. This includes navigation titles, button titles, selection count labels, and computed bindings or other small values used to keep view code concise. Views should consume these values instead of formatting the text or embedding that helper logic inline.
+- Keep small helpers for derived state, such as selection counts and computed bindings, in the relevant view model's `// MARK: - UI Helper` section.
 - Follow existing dependency injection patterns: view models commonly depend on protocols such as `FirebaseFirestoreProtocol`, `FirebaseAuthProtocol`, and `FatSecretManagerProtocol`.
 - Preserve optimistic UI updates where an existing flow updates observable state before or alongside a Firestore write. Keep failures logged with the existing `Logger` categories and avoid silently changing the persistence contract.
 - When async work updates observable UI state, follow nearby code's main-actor handling. Do not introduce unstructured tasks without a clear lifecycle or cancellation need.
@@ -23,6 +23,7 @@
 ## SwiftUI conventions
 
 - Preserve the existing file and folder organization: screen, screen sections, view models, models, and reusable components are separated by feature.
+- Write fixed navigation titles, control labels, and other UI text as string literals directly at the SwiftUI call site, for example `Picker("Goal Source", selection: ...)`. Keep data-driven display names, such as `IntakeSource.title`, on the types they describe.
 - Keep user-facing strings in English to match the current UI unless the user asks for localization or a language change.
 - Reuse shared components and extensions where the project already provides the same behavior; avoid duplicating formatting, nutrient conversion, colors, and toolbar styling.
 - Keep view models observable and avoid putting transient view-only presentation state in shared models unless multiple components need to read or update it.
