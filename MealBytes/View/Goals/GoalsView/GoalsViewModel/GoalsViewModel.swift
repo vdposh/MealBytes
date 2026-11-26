@@ -19,6 +19,7 @@ protocol GoalsViewModelProtocol {
 @Observable
 final class GoalsViewModel {
     var selectedIntakeSource: IntakeSource = .personal
+    var showIntakeSource: Bool = false
     var showDiscardConfirmation: Bool = false
     
     private(set) var hasUnsavedChanges = false
@@ -84,6 +85,7 @@ final class GoalsViewModel {
     }
     
     func discardUnsavedChanges() {
+        showIntakeSource = false
         guard let initialEditingSnapshot else { return }
 
         restoreIntakes(from: initialEditingSnapshot)
@@ -246,6 +248,17 @@ enum IntakeSource: String, CaseIterable, Equatable {
         case .personal: return "Personal"
         case .macros: return "Macros"
         case .custom: return "Custom"
+        }
+    }
+    
+    var description: String {
+        switch self {
+        case .personal:
+            return "Based on the Body Profile"
+        case .macros:
+            return "Calculated from macronutrients"
+        case .custom:
+            return "Direct entry"
         }
     }
 }
