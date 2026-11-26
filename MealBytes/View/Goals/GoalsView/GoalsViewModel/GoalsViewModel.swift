@@ -31,7 +31,12 @@ final class GoalsViewModel {
     PersonalIntakeViewModelProtocol
     @ObservationIgnored let customIntakeViewModel:
     CustomIntakeViewModelProtocol
-    @ObservationIgnored private var initialEditingSnapshot: GoalsEditingSnapshot?
+    
+    @ObservationIgnored private var initialEditingSnapshot:
+    GoalsEditingSnapshot?
+    @ObservationIgnored private var pendingSavedIntakes: (
+        personal: Bool, macros: Bool, custom: Bool
+    )?
     
     init(
         mainViewModel: MainViewModelProtocol,
@@ -64,53 +69,79 @@ final class GoalsViewModel {
             conditionallyClearGoalsView()
         }
     }
-    
-    func conditionallyClearGoalsView() {
-        macrosIntakeViewModel.conditionallyClearMacrosIntake()
-        personalIntakeViewModel.conditionallyClearPersonalIntake()
-        customIntakeViewModel.conditionallyClearCustomIntake()
+
+    // MARK: - Save Goals Data
+    func saveChanges() {
+        guard pendingSavedIntakes == nil,
+              let initialEditingSnapshot, isSelectedValid else { return }
+        let snapshot = currentEditingSnapshot
+        guard snapshot != initialEditingSnapshot else { return }
+
+        let personal = snapshot.personal != initialEditingSnapshot.personal
+        ? personalIntakeViewModel.intakeData : nil
+        let macros = snapshot.macros != initialEditingSnapshot.macros
+        ? macrosIntakeViewModel.intakeData : nil
+        let custom = snapshot.custom != initialEditingSnapshot.custom
+        ? customIntakeViewModel.intakeData : nil
+
+        pendingSavedIntakes = (
+            personal: personal != nil,
+            macros: macros != nil,
+            custom: custom != nil
+        )
+
+        mainViewModel.saveGoalsMainView(
+            source: snapshot.intakeSource.rawValue,
+            personal: personal,
+            macros: macros,
+            custom: custom
+        )
     }
-    
+
+    // MARK: - Clear Goals Data
     func clearGoalsView() {
+        pendingSavedIntakes = nil
         clearEditingSnapshot()
         macrosIntakeViewModel.clearMacrosIntake()
         personalIntakeViewModel.clearPersonalIntake()
         customIntakeViewModel.clearCustomIntake()
     }
 
+    func conditionallyClearGoalsView() {
+        macrosIntakeViewModel.conditionallyClearMacrosIntake()
+        personalIntakeViewModel.conditionallyClearPersonalIntake()
+        customIntakeViewModel.conditionallyClearCustomIntake()
+    }
+
+    // MARK: - Editing
     func beginEditing() {
         guard initialEditingSnapshot == nil else { return }
         initialEditingSnapshot = currentEditingSnapshot
         hasUnsavedChanges = false
+    }
+
+    func finishEditing() {
+        guard let saved = pendingSavedIntakes else {
+            discardUnsavedChanges()
+            return
+        }
+
+        pendingSavedIntakes = nil
+        if saved.personal { personalIntakeViewModel.markIntakeSaved() }
+        if saved.macros { macrosIntakeViewModel.markIntakeSaved() }
+        if saved.custom { customIntakeViewModel.markIntakeSaved() }
+        clearEditingSnapshot()
     }
     
     func discardUnsavedChanges() {
         showIntakeSource = false
         guard let initialEditingSnapshot else { return }
 
-        restoreIntakes(from: initialEditingSnapshot)
+        personalIntakeViewModel.restore(from: initialEditingSnapshot.personal)
+        macrosIntakeViewModel.restore(from: initialEditingSnapshot.macros)
+        customIntakeViewModel.restore(from: initialEditingSnapshot.custom)
         selectedIntakeSource = initialEditingSnapshot.intakeSource
         clearEditingSnapshot()
-    }
-
-    private func restoreIntakes(
-        from snapshot: GoalsEditingSnapshot,
-        except source: IntakeSource? = nil
-    ) {
-        if source != .personal {
-            personalIntakeViewModel.restore(from: snapshot.personal)
-        }
-        if source != .macros {
-            macrosIntakeViewModel.restore(from: snapshot.macros)
-        }
-        if source != .custom {
-            customIntakeViewModel.restore(from: snapshot.custom)
-        }
-    }
-
-    private func clearEditingSnapshot() {
-        initialEditingSnapshot = nil
-        hasUnsavedChanges = false
     }
 
     func refreshHasUnsavedChanges() {
@@ -128,6 +159,11 @@ final class GoalsViewModel {
             macros: macrosIntakeViewModel.currentSnapshot(),
             custom: customIntakeViewModel.currentSnapshot()
         )
+    }
+
+    private func clearEditingSnapshot() {
+        initialEditingSnapshot = nil
+        hasUnsavedChanges = false
     }
     
     // MARK: - Current Intake
@@ -186,46 +222,12 @@ final class GoalsViewModel {
         }
     }
     
-    var isSelectedValid: Bool {
-        switch selectedIntakeSource {
-        case .personal:
-            return personalIntakeViewModel.isValid
-        case .macros:
-            return macrosIntakeViewModel.isValid
-        case .custom:
-            return true
-        }
-    }
-    
     // MARK: - Energy Unit Changed (CustomIntakeView)
     func energyUnitChanged(to newUnit: EnergyUnit) {
         customIntakeViewModel.energyUnitChanged(to: newUnit)
     }
-    
-    // MARK: - UI Helper
-    var canSaveSelected: Bool {
-        hasUnsavedChanges && isSelectedValid
-    }
 
-    func saveSelected() async {
-        let source = selectedIntakeSource
-
-        if let initialEditingSnapshot {
-            restoreIntakes(from: initialEditingSnapshot, except: source)
-        }
-
-        switch source {
-        case .personal:
-            await personalIntakeViewModel.savePersonalIntakeView()
-        case .macros:
-            await macrosIntakeViewModel.saveMacrosIntakeView()
-        case .custom:
-            await customIntakeViewModel.saveCustomIntakeView()
-        }
-
-        clearEditingSnapshot()
-    }
-    
+    // MARK: - Keyboard
     func normalizeSelected() {
         switch selectedIntakeSource {
         case .personal:
@@ -236,12 +238,24 @@ final class GoalsViewModel {
             customIntakeViewModel.normalizeInputs()
         }
     }
+
+    // MARK: - UI Helper
+    var isSelectedValid: Bool {
+        switch selectedIntakeSource {
+        case .personal:
+            return personalIntakeViewModel.isValid
+        case .macros:
+            return macrosIntakeViewModel.isValid
+        case .custom:
+            return true
+        }
+    }
 }
 
 enum IntakeSource: String, CaseIterable, Equatable {
     case personal = "personalIntakeView"
     case macros = "macrosIntakeView"
-    case custom = "customView"
+    case custom = "customIntakeView"
     
     var title: String {
         switch self {

@@ -59,9 +59,10 @@ struct MainView: View {
         }
         .scrollToTop(onChangeOf: mainViewModel.date)
         .disabled(mainViewModel.showDeleteDialog)
-        .sheet(isPresented: $mainViewModel.showGoals, onDismiss: {
-            mainViewModel.goalsViewModel.discardUnsavedChanges()
-        }) {
+        .sheet(
+            isPresented: $mainViewModel.showGoals,
+            onDismiss: mainViewModel.goalsViewModel.finishEditing
+        ) {
             NavigationStack {
                 GoalsView(goalsViewModel: mainViewModel.goalsViewModel)
             }

@@ -15,9 +15,10 @@ protocol MacrosIntakeViewModelProtocol {
     var fat: String { get }
     var carbohydrate: String { get }
     var protein: String { get }
+    var intakeData: MacrosIntake { get }
     
     func loadMacrosIntakeView() async
-    func saveMacrosIntakeView() async
+    func markIntakeSaved()
     func conditionallyClearMacrosIntake()
     func clearMacrosIntake()
     func normalizeInputs()
@@ -70,22 +71,49 @@ final class MacrosIntakeViewModel {
                 .error("loadMacrosIntake failed: \(error.localizedDescription)")
         }
     }
-    
-    func conditionallyClearMacrosIntake() {
-        if !didSaveSuccessfully && !didLoadNonEmptyIntake {
-            clearMacrosIntake()
-        }
-        
-        didSaveSuccessfully = false
-        didLoadNonEmptyIntake = false
+
+    // MARK: - Save MacrosIntake Data
+    var intakeData: MacrosIntake {
+        MacrosIntake(
+            calories: calories.trimmedLeadingZeros,
+            fat: fat.trimmedLeadingZeros,
+            carbohydrate: carbohydrate.trimmedLeadingZeros,
+            protein: protein.trimmedLeadingZeros
+        )
     }
-    
+
+    func markIntakeSaved() {
+        didSaveSuccessfully = true
+        normalizeInputs()
+    }
+
+    // MARK: - Clear MacrosIntake Data
     func clearMacrosIntake() {
         calories = ""
         fat = ""
         carbohydrate = ""
         protein = ""
         isValid = false
+    }
+
+    func conditionallyClearMacrosIntake() {
+        if !didSaveSuccessfully && !didLoadNonEmptyIntake {
+            clearMacrosIntake()
+        }
+
+        didSaveSuccessfully = false
+        didLoadNonEmptyIntake = false
+    }
+
+    // MARK: - Editing
+    func currentSnapshot() -> MacrosIntakeSnapshot {
+        MacrosIntakeSnapshot(
+            calories: calories,
+            fat: fat,
+            carbohydrate: carbohydrate,
+            protein: protein,
+            isValid: isValid
+        )
     }
 
     func restore(from snapshot: MacrosIntakeSnapshot) {
@@ -96,48 +124,6 @@ final class MacrosIntakeViewModel {
         isValid = snapshot.isValid
     }
 
-    func currentSnapshot() -> MacrosIntakeSnapshot {
-        MacrosIntakeSnapshot(
-            calories: calories,
-            fat: fat,
-            carbohydrate: carbohydrate,
-            protein: protein,
-            isValid: isValid
-        )
-    }
-    
-    // MARK: - Save MacrosIntake Data
-    func saveMacrosIntakeData() async {
-        let macrosIntakeData = MacrosIntake(
-            calories: calories.trimmedLeadingZeros,
-            fat: fat.trimmedLeadingZeros,
-            carbohydrate: carbohydrate.trimmedLeadingZeros,
-            protein: protein.trimmedLeadingZeros
-        )
-        
-        do {
-            try await firestore.saveMacrosIntakeFirestore(macrosIntakeData)
-        } catch {
-            Logger.goals
-                .error(
-                    "saveMacrosIntakeData failed: \(error.localizedDescription)"
-                )
-        }
-    }
-    
-    func saveMacrosIntakeView() async {
-        await saveMacrosIntakeData()
-        
-        await MainActor.run {
-            didSaveSuccessfully = true
-            normalizeInputs()
-        }
-        
-        await mainViewModel.saveCurrentIntakeMainView(
-            source: IntakeSource.macros.rawValue
-        )
-    }
-    
     // MARK: - Calculation
     private func recalculate() {
         calculateCalories(
@@ -152,7 +138,7 @@ final class MacrosIntakeViewModel {
             protein: protein
         )
     }
-    
+
     private func validate(
         fat: String,
         carbohydrate: String,
@@ -162,7 +148,7 @@ final class MacrosIntakeViewModel {
         carbohydrate.isValidNumericInput() &&
         protein.isValidNumericInput()
     }
-    
+
     private func calculateCalories(
         fat: String,
         carbohydrate: String,
@@ -178,7 +164,7 @@ final class MacrosIntakeViewModel {
         ? totalCalories.asWhole()
         : "0"
     }
-    
+
     // MARK: - Keyboard
     func normalizeInputs() {
         calories = calories.trimmedLeadingZeros
@@ -186,7 +172,7 @@ final class MacrosIntakeViewModel {
         carbohydrate = carbohydrate.trimmedLeadingZeros
         protein = protein.trimmedLeadingZeros
     }
-    
+
     // MARK: - Focus
     func handleFocusChange(
         focus: MacronutrientsFocus,
@@ -214,12 +200,12 @@ final class MacrosIntakeViewModel {
             }
         }
     }
-    
+
     // MARK: - UI Helper
     var energyUnit: EnergyUnit {
         mainViewModel.energyUnit
     }
-    
+
     var displayCalories: String {
         let kcal = calories.doubleValue ?? 0
         let display = energyUnit.fromKcal(kcal: kcal)

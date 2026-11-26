@@ -16,7 +16,12 @@ protocol MainViewModelProtocol {
     var intakeSource: String { get }
 
     func loadMainData() async
-    func saveCurrentIntakeMainView(source: String) async
+    func saveGoalsMainView(
+        source: String,
+        personal: PersonalIntakeData?,
+        macros: MacrosIntake?,
+        custom: CustomIntake?
+    )
     func setDisplayGoals(_ display: Bool) async
     func setEnergyUnit(_ unit: EnergyUnit) async
     func filteredMealItems(for mealType: MealType, on date: Date) -> [MealItem]
@@ -490,24 +495,29 @@ final class MainViewModel {
         }
     }
 
-    // MARK: - Save Current Intake
-    func saveCurrentIntakeMainView(source: String) async {
-        do {
-            let intakeData = CurrentIntake(source: source)
+    // MARK: - Save Goals
+    func saveGoalsMainView(
+        source: String,
+        personal: PersonalIntakeData?,
+        macros: MacrosIntake?,
+        custom: CustomIntake?
+    ) {
+        intakeSource = source
+        nutrientTargets = computeNutrientTargets(for: source)
 
-            try await firestore.saveCurrentIntakeFirestore(intakeData)
-
-            let newTargets = computeNutrientTargets(for: source)
-
-            await MainActor.run {
-                self.intakeSource = source
-                self.nutrientTargets = newTargets
-            }
-        } catch {
-            Logger.main
-                .error(
-                    "saveCurrentIntakeMainView failed: \(error.localizedDescription)"
+        Task {
+            do {
+                try await firestore.saveGoalsFirestore(
+                    current: CurrentIntake(source: source),
+                    personal: personal,
+                    macros: macros,
+                    custom: custom
                 )
+            } catch {
+                Logger.main.error(
+                    "saveGoalsMainView failed: \(error.localizedDescription)"
+                )
+            }
         }
     }
 

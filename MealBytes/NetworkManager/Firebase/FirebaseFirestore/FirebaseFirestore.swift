@@ -48,14 +48,12 @@ protocol FirebaseFirestoreProtocol {
         for mealType: MealType
     ) async throws
     func saveLoginDataFirestore(email: String, isLoggedIn: Bool) async throws
-    func saveMacrosIntakeFirestore(
-        _ MacrosIntakeData: MacrosIntake
+    func saveGoalsFirestore(
+        current: CurrentIntake,
+        personal: PersonalIntakeData?,
+        macros: MacrosIntake?,
+        custom: CustomIntake?
     ) async throws
-    func savePersonalIntakeFirestore(
-        _ PersonalIntakeData: PersonalIntakeData
-    ) async throws
-    func saveCustomIntakeFirestore(_ customIntake: CustomIntake) async throws
-    func saveCurrentIntakeFirestore(_ data: CurrentIntake) async throws
     func saveDisplayGoalsFirestore(_ disabled: Bool) async throws
     func saveSelectedSegmentFirestore(_ segment: String) async throws
     func saveEnergyUnitFirestore(_ unit: String) async throws
@@ -455,19 +453,6 @@ final class FirebaseFirestore: FirebaseFirestoreProtocol {
             .getDocument(as: PersonalIntakeData.self)
     }
     
-    // MARK: - Save PersonalIntake
-    func savePersonalIntakeFirestore(_ personalIntakeData: PersonalIntakeData) async throws {
-        let uid = try currentUID
-        
-        let documentReference = firestore
-            .collection("Users")
-            .document(uid)
-            .collection("GoalsView")
-            .document("PersonalIntakeView")
-        
-        try documentReference.setData(from: personalIntakeData)
-    }
-    
     // MARK: - Load MacrosIntake
     func loadMacrosIntakeFirestore() async throws -> MacrosIntake {
         let uid = try currentUID
@@ -481,21 +466,6 @@ final class FirebaseFirestore: FirebaseFirestoreProtocol {
         return try await documentReference.getDocument(as: MacrosIntake.self)
     }
     
-    // MARK: - Save MacrosIntake
-    func saveMacrosIntakeFirestore(
-        _ MacrosIntakeData: MacrosIntake
-    ) async throws {
-        let uid = try currentUID
-        
-        let documentReference = firestore
-            .collection("Users")
-            .document(uid)
-            .collection("GoalsView")
-            .document("MacrosIntakeView")
-        
-        try documentReference.setData(from: MacrosIntakeData)
-    }
-    
     // MARK: - Load CustomIntake
     func loadCustomIntakeFirestore() async throws -> CustomIntake {
         let uid = try currentUID
@@ -507,19 +477,6 @@ final class FirebaseFirestore: FirebaseFirestoreProtocol {
             .document("CustomIntakeView")
         
         return try await documentReference.getDocument(as: CustomIntake.self)
-    }
-    
-    // MARK: - Save CustomIntake
-    func saveCustomIntakeFirestore(_ customIntake: CustomIntake) async throws {
-        let uid = try currentUID
-        
-        let documentReference = firestore
-            .collection("Users")
-            .document(uid)
-            .collection("GoalsView")
-            .document("CustomIntakeView")
-        
-        try documentReference.setData(from: customIntake)
     }
     
     // MARK: - Load Intake
@@ -536,17 +493,44 @@ final class FirebaseFirestore: FirebaseFirestoreProtocol {
         return try snapshot.data(as: CurrentIntake.self)
     }
     
-    // MARK: - Save Intake
-    func saveCurrentIntakeFirestore(_ data: CurrentIntake) async throws {
+    // MARK: - Save Goals Batch
+    func saveGoalsFirestore(
+        current: CurrentIntake,
+        personal: PersonalIntakeData?,
+        macros: MacrosIntake?,
+        custom: CustomIntake?
+    ) async throws {
         let uid = try currentUID
-        
-        let documentReference = firestore
+        let batch = firestore.batch()
+        let goals = firestore
             .collection("Users")
             .document(uid)
             .collection("GoalsView")
-            .document("CurrentIntake")
-        
-        try documentReference.setData(from: data)
+
+        if let personal {
+            try batch.setData(
+                from: personal,
+                forDocument: goals.document("PersonalIntakeView")
+            )
+        }
+        if let macros {
+            try batch.setData(
+                from: macros,
+                forDocument: goals.document("MacrosIntakeView")
+            )
+        }
+        if let custom {
+            try batch.setData(
+                from: custom,
+                forDocument: goals.document("CustomIntakeView")
+            )
+        }
+        try batch.setData(
+            from: current,
+            forDocument: goals.document("CurrentIntake")
+        )
+
+        try await batch.commit()
     }
     
     // MARK: - Load Goals Disabled
