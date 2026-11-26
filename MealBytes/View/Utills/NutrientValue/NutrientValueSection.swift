@@ -72,9 +72,9 @@ struct NutrientValueSection: View {
     @ViewBuilder
     private func nutrientRow(for nutrient: NutrientValue) -> some View {
         let isCalories = nutrient.type == .calories
-        let isSubValue = nutrient.isSubValue
         let isAddedSugars = nutrient.type == .addedSugars
         let isNutritionFacts = isFoodView || isCalories
+        let isEmphasized = !isFoodView && !nutrient.isSubValue
         
         HStack {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -86,9 +86,7 @@ struct NutrientValueSection: View {
                         )
                 } else {
                     Text(nutrient.displayTitle)
-                        .fontWeight(
-                            isFoodView ? nil : (isSubValue ? nil : .bold)
-                        )
+                        .fontWeight(isEmphasized ? .bold : nil)
                         .frame(
                             maxWidth: isNutritionFacts ? .infinity : nil,
                             alignment: .leading
@@ -108,6 +106,7 @@ struct NutrientValueSection: View {
             
             if !isNutritionFacts, let percentage = percentage(for: nutrient) {
                 Text(percentage)
+                    .fontWeight(isEmphasized ? .semibold : nil)
             }
         }
         .lineLimit(1)
@@ -119,7 +118,7 @@ struct NutrientValueSection: View {
     private func percentage(for nutrient: NutrientValue) -> String? {
         let target = switch percentageMode.wrappedValue {
         case .dailyValue: nutrient.type.dailyValue
-        case .myGoals: macroGoals[nutrient.type]
+        case .myGoals: nutrient.type.macroGoalType.flatMap { macroGoals[$0] }
         }
         return nutrient.formattedPercentage(of: target)
     }

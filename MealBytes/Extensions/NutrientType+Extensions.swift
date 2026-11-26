@@ -45,4 +45,15 @@ extension NutrientType {
         default: nil
         }
     }
+
+    var macroGoalType: NutrientType? {
+        switch self {
+        case .fat, .carbohydrate, .protein: self
+        case .saturatedFat, .transFat, .polyunsaturatedFat, .monounsaturatedFat:
+                .fat
+        case .fiber, .sugar, .addedSugars:
+                .carbohydrate
+        default: nil
+        }
+    }
 }
