@@ -233,24 +233,21 @@ struct FoodView: View {
             }
             
         case .fromMainView:
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Close") {
-                    dismiss()
-                }
-            }
-
             if !foodViewModel.isLoading && foodViewModel.shouldShowToolbar {
                 ToolbarItem {
                     Button(role: .confirm) {
-                        Task {
-                            await foodViewModel.updateMealItemFoodView(
-                                for: foodViewModel.selectedDate
-                            )
-                            
-                            dismiss()
-                        }
+                        foodViewModel.updateMealItemFoodView()
+                        dismiss()
                     }
                     .disabled(!foodViewModel.canAddFood)
+                }
+            }
+        }
+
+        if !foodViewModel.shouldShowToolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Close") {
+                    dismiss()
                 }
             }
         }

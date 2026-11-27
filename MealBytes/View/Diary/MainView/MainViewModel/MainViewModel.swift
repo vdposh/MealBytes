@@ -26,7 +26,7 @@ protocol MainViewModelProtocol {
     func setEnergyUnit(_ unit: EnergyUnit) async
     func filteredMealItems(for mealType: MealType, on date: Date) -> [MealItem]
     func addMealItemMainView(_ item: MealItem, to: MealType, for: Date)
-    func updateMealItemMainView(_ item: MealItem, for: MealType, on: Date)
+    func updateMealItemMainView(_ item: MealItem, from: MealType, on: Date)
     func deleteMealItemMainView(
         with id: UUID,
         for mealType: MealType,
@@ -181,15 +181,21 @@ final class MainViewModel {
     // MARK: - Update Meal Item
     func updateMealItemMainView(
         _ updatedItem: MealItem,
-        for mealType: MealType,
-        on date: Date
+        from originalMealType: MealType,
+        on originalDate: Date
     ) {
-        let key = dateKey(for: date)
-        guard var items = mealItemsByDate[key]?[mealType] else { return }
-
-        if let index = items.firstIndex(where: { $0.id == updatedItem.id }) {
-            items[index] = updatedItem
-            mealItemsByDate[key]?[mealType] = items
+        let key = dateKey(for: originalDate)
+        if key != dateKey(for: updatedItem.date) ||
+            originalMealType != updatedItem.mealType {
+            moveMealItemInDiary(
+                updatedItem,
+                from: originalMealType,
+                on: originalDate
+            )
+            expandedSections[originalMealType] = true
+        } else if let index = mealItemsByDate[key]?[originalMealType]?
+            .firstIndex(where: { $0.id == updatedItem.id }) {
+            mealItemsByDate[key]?[originalMealType]?[index] = updatedItem
         }
 
         recalculateNutrients(for: date)
@@ -209,9 +215,6 @@ final class MainViewModel {
             return
         }
 
-        let oldKey = dateKey(for: item.date)
-        let newKey = dateKey(for: targetDate)
-
         let updatedItem = MealItem(
             id: item.id,
             foodId: item.foodId,
@@ -227,11 +230,7 @@ final class MainViewModel {
         )
 
         withAnimation {
-            mealItemsByDate[oldKey]?[item.mealType]?
-                .removeAll { $0.id == item.id }
-            mealItemsByDate[newKey, default: [:]][targetMealType, default: []]
-                .append(updatedItem)
-            expandedSections[targetMealType] = true
+            moveMealItemInDiary(updatedItem, from: item.mealType, on: item.date)
         }
 
         if calendar.isDate(targetDate, inSameDayAs: date) ||
@@ -249,6 +248,21 @@ final class MainViewModel {
         }
     }
 
+    private func moveMealItemInDiary(
+        _ updatedItem: MealItem,
+        from originalMealType: MealType,
+        on originalDate: Date
+    ) {
+        let oldKey = dateKey(for: originalDate)
+        let newKey = dateKey(for: updatedItem.date)
+        let newMealType = updatedItem.mealType
+        mealItemsByDate[oldKey]?[originalMealType]?
+            .removeAll { $0.id == updatedItem.id }
+        mealItemsByDate[newKey, default: [:]][newMealType, default: []]
+            .append(updatedItem)
+        expandedSections[newMealType] = true
+    }
+
     func prepareDateMove(for item: MealItem) {
         dateMoveTarget = .item(item)
         itemMoveDate = item.date
@@ -262,7 +276,7 @@ final class MainViewModel {
     }
 
     func confirmDateMove(onExitEditMode: () -> Void) {
-        guard let dateMoveTarget, canConfirmDateMove() else { return }
+        guard let dateMoveTarget else { return }
 
         self.dateMoveTarget = nil
         let targetDate = itemMoveDate
@@ -270,7 +284,12 @@ final class MainViewModel {
         switch dateMoveTarget {
         case .item(let item):
             moveMealItem(item, date: targetDate)
-        case .selectedItems:
+        case .selectedItems(let originalDate):
+            guard !calendar
+                .isDate(targetDate, inSameDayAs: originalDate) else {
+                return
+            }
+
             let items = selectedMealItems
             exitSelectionMode()
             items.forEach { moveMealItem($0, date: targetDate) }
@@ -715,20 +734,6 @@ final class MainViewModel {
     }
 
     // MARK: - Date
-    func canConfirmDateMove() -> Bool {
-        guard let dateMoveTarget else { return false }
-
-        let originalDate: Date
-        switch dateMoveTarget {
-        case .item(let item):
-            originalDate = item.date
-        case .selectedItems(let date):
-            originalDate = date
-        }
-
-        return !calendar.isDate(itemMoveDate, inSameDayAs: originalDate)
-    }
-
     private func dateKey(for date: Date) -> String {
         date.formatted(.iso8601.year().month().day())
     }

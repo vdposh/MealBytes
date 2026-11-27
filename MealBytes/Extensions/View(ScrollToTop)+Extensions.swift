@@ -10,7 +10,11 @@ import UIKit
 
 extension View {
     func scrollToTop<Value: Equatable>(onChangeOf value: Value) -> some View {
-        background(ScrollToTopTrigger(value: value))
+        overlay(alignment: .topLeading) {
+            ScrollToTopTrigger(value: value)
+                .frame(width: 0, height: 0)
+                .allowsHitTesting(false)
+        }
     }
 }
 

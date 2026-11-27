@@ -10,7 +10,6 @@ import SwiftUI
 struct DatePickerSheet: View {
     @Binding var selectedDate: Date
     @Binding var isPresented: Bool
-    var canConfirm: () -> Bool = { true }
     var onConfirm: (() -> Void)? = nil
     
     private var hasConfirm: Bool {
@@ -35,16 +34,15 @@ struct DatePickerSheet: View {
                             onConfirm?()
                             isPresented = false
                         }
-                        .disabled(!canConfirm())
                     }
-                }
-
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close) {
-                        isPresented = false
-                    } label: {
-                        Text("Close")
-                            .fontWeight(.medium)
+                } else {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(role: .close) {
+                            isPresented = false
+                        } label: {
+                            Text("Close")
+                                .fontWeight(.medium)
+                        }
                     }
                 }
                 

@@ -7,6 +7,7 @@
 
 import SwiftUI
 import Observation
+import OSLog
 
 @Observable
 final class FoodViewModel {
@@ -32,11 +33,6 @@ final class FoodViewModel {
     @ObservationIgnored private let originalMealItemId: UUID
     @ObservationIgnored private let initialMeasurementDescription: String
     @ObservationIgnored private let isEditingMealItem: Bool
-    
-    private var initialPortion: (serving: Serving?, amount: Double?)?
-    private var didChangeMealType: Bool {
-        mealType != originalMealType
-    }
     
     let food: Food
     var mealType: MealType
@@ -96,10 +92,6 @@ final class FoodViewModel {
                     selectedServing = serving
                 } else {
                     selectedServing = fetchedFoodDetail.servings.serving.first
-                }
-
-                if initialPortion == nil {
-                    initialPortion = (selectedServing, amount.doubleValue)
                 }
             } else {
                 let metadata = searchViewModel
@@ -195,69 +187,38 @@ final class FoodViewModel {
     }
     
     // MARK: - Update Food Item
-    func updateMealItemFoodView(for date: Date) async {
+    func updateMealItemFoodView() {
         guard let selectedServing else { return }
-        
-        let createdAt = didChangeMealType ? Date() : originalCreatedAt
-        let didChangeDate = !Calendar.current.isDate(
-            date,
-            inSameDayAs: originalDate
-        )
-        
-        let nutrients = storageNutrients
         
         let updatedMealItem = MealItem(
             id: originalMealItemId,
             foodId: food.searchFoodId,
             foodName: food.searchFoodName,
             portionUnit: selectedServing.portionUnit,
-            nutrients: nutrients,
+            nutrients: storageNutrients,
             measurementDescription: selectedServing.measurementDescription,
             metricServingUnit: selectedServing.metricServingUnit,
             amount: amount.doubleValue ?? 0,
-            date: date,
+            date: selectedDate,
             mealType: mealType,
-            createdAt: createdAt
+            createdAt: mealType == originalMealType
+            ? originalCreatedAt
+            : Date()
         )
-        
-        do {
-            if originalMealType == mealType && !didChangeDate {
-                await MainActor.run {
-                    mainViewModel.updateMealItemMainView(
-                        updatedMealItem,
-                        for: mealType,
-                        on: date
-                    )
-                }
-                
+
+        mainViewModel.updateMealItemMainView(
+            updatedMealItem,
+            from: originalMealType,
+            on: originalDate
+        )
+
+        Task {
+            do {
                 try await firestore.updateMealItemFirestore(updatedMealItem)
-            } else {
-                await MainActor.run {
-                    mainViewModel.deleteMealItemMainView(
-                        with: originalMealItemId,
-                        for: originalMealType,
-                        on: originalDate,
-                        animated: false
-                    )
-                }
-                
-                await MainActor.run {
-                    mainViewModel.addMealItemMainView(
-                        updatedMealItem,
-                        to: mealType,
-                        for: date
-                    )
-                    mainViewModel.setSectionExpanded(
-                        for: originalMealType,
-                        to: true
-                    )
-                }
-                
-                try await firestore.updateMealItemFirestore(updatedMealItem)
-            }
-        } catch {
-            await MainActor.run {
-                appError = .network
+            } catch {
+                Logger.main.error(
+                    "updateMealItemFoodView failed: \(error.localizedDescription)"
+                )
             }
         }
     }
@@ -408,7 +369,7 @@ final class FoodViewModel {
     
     // MARK: - Button States
     var canAddFood: Bool {
-        isAmountValid && (!isEditingMealItem || hasUnsavedChanges)
+        selectedServing != nil && isAmountValid
     }
 
     private var isAmountValid: Bool {
@@ -551,23 +512,6 @@ final class FoodViewModel {
                 amount = originalAmount
             }
         }
-    }
-    
-    // MARK: - Unsaved Changes
-    private var hasUnsavedChanges: Bool {
-        guard let initialPortion else { return false }
-        
-        let enteredAmount = amount.doubleValue
-        let currentAmount: Double? = if let enteredAmount, enteredAmount > 0 {
-            enteredAmount
-        } else {
-            originalAmount.doubleValue ?? enteredAmount
-        }
-        
-        return didChangeMealType
-        || !Calendar.current.isDate(selectedDate, inSameDayAs: originalDate)
-        || selectedServing != initialPortion.serving
-        || currentAmount != initialPortion.amount
     }
     
     // MARK: - UI Helper

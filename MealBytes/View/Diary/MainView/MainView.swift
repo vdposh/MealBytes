@@ -102,7 +102,6 @@ struct MainView: View {
             DatePickerSheet(
                 selectedDate: $mainViewModel.itemMoveDate,
                 isPresented: $mainViewModel.showItemDatePicker,
-                canConfirm: mainViewModel.canConfirmDateMove,
                 onConfirm: {
                     mainViewModel.confirmDateMove(onExitEditMode: exitEditMode)
                 }
