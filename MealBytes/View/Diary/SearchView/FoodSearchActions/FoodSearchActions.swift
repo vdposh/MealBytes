@@ -52,15 +52,12 @@ struct FoodSearchActions: View {
             ? .destructive
             : nil
         ) {
-            let originalHistory = searchViewModel.addHistoryOptimisticForAdd(
-                for: [food]
-            )
+            searchViewModel.addHistoryOptimisticForAdd(for: [food])
             
             searchViewModel.startAddMealItems(
                 for: [food],
                 on: searchViewModel.mainViewModel.date,
                 singleAdd: true,
-                originalHistory: originalHistory,
                 onSuccess: {
                     searchViewModel.triggerFoodAlert(delay: false)
                 }
@@ -73,18 +70,10 @@ struct FoodSearchActions: View {
     
     private var bookmarkButton: some View {
         Button(role: isContextMenu ? nil : .destructive) {
-            let snapshot = searchViewModel.toggleBookmarkOptimistic(
+            searchViewModel.toggleBookmarkOptimistic(
                 for: food,
                 mealType: searchViewModel.selectedMealType
             )
-            
-            Task {
-                await searchViewModel.persistBookmarkToggle(
-                    for: searchViewModel.selectedMealType,
-                    originalFavorites: snapshot.favorites,
-                    originalBookmarked: snapshot.bookmarked
-                )
-            }
         } label: {
             Label(
                 isBookmarked ? "Unbookmark" : "Bookmark",

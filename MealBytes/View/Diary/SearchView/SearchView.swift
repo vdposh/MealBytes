@@ -45,9 +45,9 @@ struct SearchView: View {
                 searchViewModel.refreshSelectAllState()
             }
         }
-        .onReceiveSearchBarHitbox {
-            searchViewModel.dismissEmptySearch()
-        }
+//        .onReceiveSearchBarHitbox {
+//            searchViewModel.dismissEmptySearch()
+//        }
         .alert(
             searchViewModel.addErrorTitle,
             isPresented: $searchViewModel.showAddErrorAlert
@@ -203,8 +203,7 @@ struct SearchView: View {
             Button(role: .confirm) {
                 let foodsToAdd = searchViewModel.selectedFoodsToAdd
                 
-                let originalHistory = searchViewModel
-                    .addHistoryOptimisticForAdd(for: foodsToAdd)
+                searchViewModel.addHistoryOptimisticForAdd(for: foodsToAdd)
                 
                 exitEditMode(isAdding: true)
                 
@@ -212,7 +211,6 @@ struct SearchView: View {
                     for: foodsToAdd,
                     on: searchViewModel.mainViewModel.date,
                     singleAdd: false,
-                    originalHistory: originalHistory,
                     onSuccess: {
                         dismiss()
                     }

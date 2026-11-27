@@ -242,12 +242,12 @@ struct FoodView: View {
                     .disabled(!foodViewModel.canAddFood)
                 }
             }
-        }
-
-        if !foodViewModel.shouldShowToolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Close") {
-                    dismiss()
+            
+            if !foodViewModel.shouldShowToolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") {
+                        dismiss()
+                    }
                 }
             }
         }
