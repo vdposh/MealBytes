@@ -98,12 +98,7 @@ struct EmailView: View {
             .keyboardShortcut(.defaultAction)
             .disabled(emailViewModel.password.isEmpty)
             
-        case .error, .success:
-            Button("OK") {
-                emailViewModel.alertType = nil
-            }
-            
-        case .none:
+        case .error, .success, .none:
             EmptyView()
         }
     }

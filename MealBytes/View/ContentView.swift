@@ -9,7 +9,7 @@ import SwiftUI
 import FirebaseAuth
 
 struct ContentView: View {
-    var loginViewModel: LoginViewModel
+    @Bindable var loginViewModel: LoginViewModel
     var mainViewModel: MainViewModel
     var profileViewModel: ProfileViewModel
     
@@ -21,7 +21,6 @@ struct ContentView: View {
                 
             case .loggedIn:
                 TabBarView(
-                    loginViewModel: loginViewModel,
                     profileViewModel: profileViewModel,
                     mainViewModel: mainViewModel
                 )
@@ -31,6 +30,17 @@ struct ContentView: View {
                     LoginView(loginViewModel: loginViewModel)
                 }
             }
+        }
+        .alert(
+            loginViewModel.sessionError?.alertTitle ??
+            AppError.genericAlertTitle,
+            item: $loginViewModel.sessionError
+        ) { error in
+            if error == .sessionExpired {
+                Button("OK", action: profileViewModel.signOut)
+            }
+        } message: { error in
+            Text(error.message)
         }
         .task {
             await loginViewModel.loadData()

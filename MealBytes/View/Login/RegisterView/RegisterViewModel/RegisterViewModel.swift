@@ -21,7 +21,8 @@ final class RegisterViewModel {
     var showResendOptions: Bool = false
     var isRegisterLoading: Bool = false
     
-    @ObservationIgnored private var error: AuthError?
+    private var alertError: AuthError?
+
     @ObservationIgnored private var remainingSeconds: Int = 60
     
     @ObservationIgnored private let firebaseAuth:
@@ -37,7 +38,7 @@ final class RegisterViewModel {
         guard isRegisterEnabled() else { return }
         
         guard password == confirmPassword else {
-            await handleSignUpResult(error: .passwordMismatch)
+            await showRegistrationAlert(error: .passwordMismatch)
             return
         }
         
@@ -46,7 +47,7 @@ final class RegisterViewModel {
             .lowercased()
         
         guard cleanedEmail.isValidEmail else {
-            await handleSignUpResult(error: .invalidEmail)
+            await showRegistrationAlert(error: .invalidEmail)
             return
         }
         
@@ -68,14 +69,14 @@ final class RegisterViewModel {
                 password: password
             )
             
-            await handleSignUpResult()
+            await showRegistrationAlert()
             await MainActor.run {
                 showResendOptions = true
             }
             await startResendTimer()
         } catch {
             let authError = handleRegisterError(error as NSError)
-            await handleSignUpResult(error: authError)
+            await showRegistrationAlert(error: authError)
         }
     }
     
@@ -93,11 +94,7 @@ final class RegisterViewModel {
             await startResendTimer()
         } catch {
             let authError = handleRegisterError(error as NSError)
-            
-            await MainActor.run {
-                self.error = authError
-                showAlert = true
-            }
+            await showRegistrationAlert(error: authError)
         }
         
         await MainActor.run {
@@ -147,25 +144,9 @@ final class RegisterViewModel {
     }
     
     // MARK: - Alert
-    func getAlert() -> Alert {
-        if let error {
-            return Alert(
-                title: Text("Error"),
-                message: Text(error.errorDescription ?? ""),
-                dismissButton: .default(Text("OK"))
-            )
-        } else {
-            return Alert(
-                title: Text("Done"),
-                message: Text("A confirmation email has been sent"),
-                dismissButton: .default(Text("OK"))
-            )
-        }
-    }
-    
-    private func handleSignUpResult(error: AuthError? = nil) async {
+    private func showRegistrationAlert(error: AuthError? = nil) async {
         await MainActor.run {
-            self.error = error
+            alertError = error
             showAlert = true
         }
     }
@@ -193,6 +174,14 @@ final class RegisterViewModel {
     }
     
     // MARK: - UI Helper
+    var alertTitle: String {
+        alertError?.alertTitle ?? "Done"
+    }
+
+    var alertMessage: String {
+        alertError?.message ?? "A confirmation email has been sent"
+    }
+
     var registerState: RegisterState {
         if isRegisterLoading {
             return .loading

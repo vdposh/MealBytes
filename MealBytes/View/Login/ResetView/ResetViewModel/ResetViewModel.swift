@@ -12,11 +12,10 @@ import Observation
 @Observable
 final class ResetViewModel {
     var email: String = ""
-    var success: Bool = false
     var showAlert: Bool = false
     var isLoading: Bool = false
     
-    @ObservationIgnored private var error: AuthError?
+    private var alertError: AuthError?
     
     @ObservationIgnored private let firebaseAuth:
     FirebaseAuthProtocol = FirebaseAuth()
@@ -30,7 +29,7 @@ final class ResetViewModel {
             .lowercased()
         
         guard cleanedEmail.isValidEmail else {
-            await handleResetResult(success: false, error: .invalidEmail)
+            await handleResetResult(error: .invalidEmail)
             return
         }
         
@@ -48,42 +47,17 @@ final class ResetViewModel {
         
         do {
             try await firebaseAuth.resetPasswordAuth(email: cleanedEmail)
-            await handleResetResult(success: true, error: nil)
+            await handleResetResult()
         } catch {
-            await handleResetResult(
-                success: false,
-                error: handleResetError(error as NSError)
-            )
-        }
-    }
-    
-    private func handleResetResult(success: Bool, error: AuthError?) async {
-        await MainActor.run {
-            self.success = success
-            self.error = error
-            
-            updateAlertState()
+            await handleResetResult(error: handleResetError(error as NSError))
         }
     }
     
     // MARK: - Alert
-    private func updateAlertState() {
-        showAlert = error != nil || success
-    }
-    
-    func getAlert() -> Alert {
-        if success {
-            return Alert(
-                title: Text("Done"),
-                message: Text("Password reset link sent to email."),
-                dismissButton: .default(Text("OK"))
-            )
-        } else {
-            return Alert(
-                title: Text("Error"),
-                message: Text(error?.errorDescription ?? ""),
-                dismissButton: .default(Text("OK"))
-            )
+    private func handleResetResult(error: AuthError? = nil) async {
+        await MainActor.run {
+            alertError = error
+            showAlert = true
         }
     }
     
@@ -102,6 +76,15 @@ final class ResetViewModel {
             }
         }
         return .unknownError
+    }
+
+    // MARK: - UI Helper
+    var alertTitle: String {
+        alertError?.alertTitle ?? "Done"
+    }
+
+    var alertMessage: String {
+        alertError?.message ?? "Password reset link sent to email."
     }
 }
 

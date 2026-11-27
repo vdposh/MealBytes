@@ -41,7 +41,9 @@ final class ProfileViewModel {
         guard let user = Auth.auth().currentUser else {
             await MainActor.run {
                 email = nil
-                signOut()
+                if loginViewModel.isLoggedIn {
+                    loginViewModel.expireSession()
+                }
             }
             
             return

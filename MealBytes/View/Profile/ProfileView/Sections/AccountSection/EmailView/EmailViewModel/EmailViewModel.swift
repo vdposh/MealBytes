@@ -35,10 +35,7 @@ final class EmailViewModel {
         
         guard cleanedEmail.isValidEmail else {
             await MainActor.run {
-                alertType = .error(
-                    title: "Error",
-                    message: AuthError.invalidEmail.errorDescription ?? ""
-                )
+                alertType = .error(.invalidEmail)
             }
             return
         }
@@ -46,10 +43,7 @@ final class EmailViewModel {
         if let currentEmail = firebaseAuth.getCurrentUserEmail(),
            cleanedEmail == currentEmail {
             await MainActor.run {
-                alertType = .error(
-                    title: "Error",
-                    message: AuthError.sameEmail.errorDescription ?? ""
-                )
+                alertType = .error(.sameEmail)
             }
             return
         }
@@ -94,10 +88,7 @@ final class EmailViewModel {
         } catch {
             let error = handleEmailError(error as NSError)
             await MainActor.run {
-                alertType = .error(
-                    title: "Error",
-                    message: error.errorDescription ?? "Failed to change email."
-                )
+                alertType = .error(error)
             }
         }
     }
@@ -142,7 +133,7 @@ final class EmailViewModel {
     var alertTitle: String {
         switch alertType {
         case .password: return "Enter Current Password"
-        case .error(let title, _): return title
+        case .error(let error): return error.alertTitle
         case .success(let title, _): return title
         case .none: return ""
         }
@@ -151,7 +142,7 @@ final class EmailViewModel {
     var alertMessage: String {
         switch alertType {
         case .password: return "A verification link will be sent to confirm the change."
-        case .error(_, let message): return message
+        case .error(let error): return error.message
         case .success(_, let message): return message
         case .none: return ""
         }
@@ -171,7 +162,7 @@ final class EmailViewModel {
     
     enum EmailAlertType {
         case password
-        case error(title: String, message: String)
+        case error(AuthError)
         case success(title: String, message: String)
     }
 }

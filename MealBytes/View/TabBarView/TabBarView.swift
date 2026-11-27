@@ -9,7 +9,6 @@ import SwiftUI
 
 struct TabBarView: View {
     @State private var selectedTab: Tabs = .diary
-    @Bindable var loginViewModel: LoginViewModel
     @Bindable var profileViewModel: ProfileViewModel
     var mainViewModel: MainViewModel
     
@@ -28,26 +27,8 @@ struct TabBarView: View {
             }
         }
         .disabled(profileViewModel.isDeletingAccount)
-        .alert(isPresented: $loginViewModel.showErrorAlert) {
-            loginErrorAlert
-        }
         .task {
             await profileViewModel.loadProfileData()
-        }
-    }
-    
-    private var loginErrorAlert: Alert {
-        switch loginViewModel.alertType {
-        case .sessionExpired:
-            return loginViewModel.getSessionAlert {
-                profileViewModel.signOut()
-            }
-            
-        case .offlineMode:
-            return loginViewModel.getOfflineAlert()
-            
-        case .generic:
-            return loginViewModel.commonErrorAlert()
         }
     }
 }

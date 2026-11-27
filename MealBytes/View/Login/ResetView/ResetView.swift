@@ -18,8 +18,12 @@ struct ResetView: View {
             .toolbar {
                 resetViewToolbar
             }
-            .alert(isPresented: $resetViewModel.showAlert) {
-                resetViewModel.getAlert()
+            .alert(
+                resetViewModel.alertTitle,
+                isPresented: $resetViewModel.showAlert
+            ) {
+            } message: {
+                Text(resetViewModel.alertMessage)
             }
             .task {
                 resetFocus = true

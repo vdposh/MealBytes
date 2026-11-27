@@ -18,8 +18,12 @@ struct RegisterView: View {
             .toolbar {
                 registerViewToolbar
             }
-            .alert(isPresented: $registerViewModel.showAlert) {
-                registerViewModel.getAlert()
+            .alert(
+                registerViewModel.alertTitle,
+                isPresented: $registerViewModel.showAlert
+            ) {
+            } message: {
+                Text(registerViewModel.alertMessage)
             }
             .task {
                 registerFocus = .email
@@ -63,7 +67,9 @@ struct RegisterView: View {
                     }
                 )
             } footer: {
-                Text("Enter email and create a password (min 6 characters). A verification email will be sent.")
+                Text(
+                    "Enter email and create a password (min 6 characters). A verification email will be sent."
+                )
             }
         }
         .disabled(registerViewModel.registerState == .loading)

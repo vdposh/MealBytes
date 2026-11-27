@@ -5,7 +5,7 @@
 //  Created by Vlad Posherstnik on 04/03/2025.
 //
 
-import SwiftUI
+import Foundation
 
 enum AppError: Error, Identifiable, LocalizedError, Equatable {
     var id: UUID {
@@ -21,7 +21,17 @@ enum AppError: Error, Identifiable, LocalizedError, Equatable {
     case noRecent
     case disconnected
     
-    var errorDescription: String {
+    static let genericAlertTitle = "Error"
+
+    var alertTitle: String {
+        switch self {
+        case .network, .networkRefresh: "Network Error"
+        case .decoding: "Data Processing Issue"
+        default: Self.genericAlertTitle
+        }
+    }
+
+    var message: String {
         switch self {
         case .network, .networkRefresh:
             """
@@ -41,6 +51,10 @@ enum AppError: Error, Identifiable, LocalizedError, Equatable {
         case .disconnected:
             "Account disconnected. Log out and log back in to restore data sync."
         }
+    }
+
+    var errorDescription: String? {
+        message
     }
     
     func title(for mealType: MealType) -> String {
@@ -70,10 +84,8 @@ enum AppError: Error, Identifiable, LocalizedError, Equatable {
             "Add favorite foods to bookmarks and they will appear here."
         case .noRecent:
             "Foods added to the diary appear here unless bookmarked."
-        case .disconnected:
-            "Account disconnected. Log out and log back in to restore data sync."
         default:
-            errorDescription
+            message
         }
     }
 }

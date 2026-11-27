@@ -14,12 +14,12 @@ final class LoginViewModel {
     var email: String = ""
     var password: String = ""
     var showAlert: Bool = false
-    var showErrorAlert: Bool = false
+    var sessionError: AuthError?
     var isLoggedIn: Bool = false
     var isLoading: Bool = true
     var isSignIn: Bool = false
     
-    @ObservationIgnored private var error: AuthError?
+    private var signInError: AuthError?
     
     @ObservationIgnored private let firestore:
     FirebaseFirestoreProtocol = FirebaseFirestore()
@@ -45,40 +45,80 @@ final class LoginViewModel {
     
     // MARK: - Load Login Data
     func loadLoginData() async {
-        async let tokenTask: String? = firebaseAuth.refreshTokenAuth()
-        async let authTask: Bool = firebaseAuth.checkCurrentUserAuth()
-        
         do {
-            let (_, isAuthenticated) = try await (tokenTask, authTask)
+            _ = try await firebaseAuth.refreshTokenAuth()
             let (email, isLoggedIn) = try await firestore
                 .loadLoginDataFirestore()
             
             await MainActor.run {
-                self.isLoggedIn = isAuthenticated && isLoggedIn
-                self.email = email
+                updateLoginState(
+                    email: email,
+                    isLoggedIn: firebaseAuth
+                        .checkCurrentUserAuth() && isLoggedIn
+                )
             }
         } catch {
+            let authError = error as NSError
+            if authError.domain == AuthErrors.domain,
+               let code = AuthErrorCode(rawValue: authError.code),
+               [
+                .userDisabled,
+                .userNotFound,
+                .invalidUserToken,
+                .userTokenExpired
+               ]
+                .contains(code) {
+                await MainActor.run {
+                    expireSession()
+                }
+                return
+            }
+
             do {
                 let (email, isLoggedIn) = try await firestore
                     .loadLoginDataFirestore()
                 
                 await MainActor.run {
-                    self.email = email
-                    self.isLoggedIn = isLoggedIn
-                    self.error = .offlineMode
-                    showErrorAlert = true
+                    updateLoginState(
+                        email: email,
+                        isLoggedIn: isLoggedIn,
+                        isOffline: true
+                    )
                 }
             } catch {
-                if firebaseAuth.currentUserExists() {
-                    await MainActor.run {
-                        self.error = .sessionExpired
-                        showErrorAlert = true
+                await MainActor.run {
+                    guard isLoggedIn else { return }
+                    if firebaseAuth.currentUserExists() {
+                        sessionError = .sessionExpired
+                    } else {
+                        expireSession()
                     }
                 }
             }
         }
     }
     
+    private func updateLoginState(
+        email: String,
+        isLoggedIn: Bool,
+        isOffline: Bool = false
+    ) {
+        guard sessionError != .sessionExpired else { return }
+
+        guard firebaseAuth.currentUserExists() else {
+            if self.isLoggedIn {
+                expireSession()
+            }
+            return
+        }
+
+        self.email = email
+        self.isLoggedIn = isLoggedIn
+        if isOffline && isLoggedIn {
+            sessionError = .offlineMode
+        }
+    }
+
     // MARK: - Sign In
     func signIn() async {
         guard isLoginEnabled() else { return }
@@ -100,10 +140,7 @@ final class LoginViewModel {
             .lowercased()
         
         guard cleanedEmail.isValidEmail else {
-            await MainActor.run {
-                error = .invalidEmail
-                updateAlertState()
-            }
+            await showSignInAlert(for: .invalidEmail)
             return
         }
         
@@ -114,10 +151,7 @@ final class LoginViewModel {
             )
             
             if !user.isEmailVerified {
-                await MainActor.run {
-                    error = .userNotVerified
-                    updateAlertState()
-                }
+                await showSignInAlert(for: .userNotVerified)
                 return
             }
             
@@ -127,26 +161,20 @@ final class LoginViewModel {
                     isLoggedIn: true
                 )
             } catch {
-                await MainActor.run {
-                    self.error = .networkError
-                    updateAlertState()
-                }
+                await showSignInAlert(for: .networkError)
                 return
             }
             
             await mainViewModel.loadMainData()
             
             await MainActor.run {
-                error = nil
+                signInError = nil
+                sessionError = nil
                 isLoggedIn = true
-                showErrorAlert = false
-                updateAlertState()
+                showAlert = false
             }
         } catch {
-            await MainActor.run {
-                self.error = handleLoginError(error as NSError)
-                updateAlertState()
-            }
+            await showSignInAlert(for: handleLoginError(error as NSError))
         }
     }
     
@@ -159,14 +187,21 @@ final class LoginViewModel {
     }
     
     // MARK: - Reset State
+    func expireSession() {
+        email = ""
+        password = ""
+        isLoggedIn = false
+        sessionError = .sessionExpired
+    }
+
     func resetLoginState() {
         email = ""
         password = ""
         
-        error = nil
+        signInError = nil
+        sessionError = nil
         
         showAlert = false
-        showErrorAlert = false
         isLoggedIn = false
         isSignIn = false
         
@@ -174,70 +209,10 @@ final class LoginViewModel {
     }
     
     // MARK: - Alert
-    private func updateAlertState() {
-        showAlert = error != nil
-    }
-    
-    func getLoginErrorAlert() -> Alert {
-        if let error {
-            switch error {
-            case .userNotVerified:
-                return Alert(
-                    title: Text("Verification Error"),
-                    message: Text(error.errorDescription ?? ""),
-                    dismissButton: .default(Text("OK"))
-                )
-                
-            case .networkError:
-                return Alert(
-                    title: Text("Network Error"),
-                    message: Text(error.errorDescription ?? ""),
-                    dismissButton: .default(Text("OK"))
-                )
-                
-            default:
-                return Alert(
-                    title: Text("Error"),
-                    message: Text(error.errorDescription ?? ""),
-                    dismissButton: .default(Text("OK"))
-                )
-            }
-        } else {
-            return commonErrorAlert()
-        }
-    }
-    
-    func commonErrorAlert() -> Alert {
-        return Alert(
-            title: Text("Error"),
-            message: Text(
-                "Something went wrong while processing the request. Try again."
-            ),
-            dismissButton: .default(Text("OK"))
-        )
-    }
-    
-    func getSessionAlert(onDismiss: @escaping () -> Void) -> Alert {
-        return Alert(
-            title: Text("Session Expired"),
-            message: Text(error?.errorDescription ?? ""),
-            dismissButton: .default(Text("OK"), action: onDismiss)
-        )
-    }
-    
-    func getOfflineAlert() -> Alert {
-        return Alert(
-            title: Text("Warning!"),
-            message: Text(error?.errorDescription ?? ""),
-            dismissButton: .default(Text("OK"))
-        )
-    }
-    
-    var alertType: AlertTypeLoginView {
-        switch error {
-        case .sessionExpired: return .sessionExpired
-        case .offlineMode: return .offlineMode
-        default: return .generic
+    private func showSignInAlert(for error: AuthError) async {
+        await MainActor.run {
+            signInError = error
+            showAlert = true
         }
     }
     
@@ -259,18 +234,21 @@ final class LoginViewModel {
         
         return .unknownError
     }
+
+    // MARK: - UI Helper
+    var signInAlertTitle: String {
+        (signInError ?? .unknownError).alertTitle
+    }
+
+    var signInAlertMessage: String {
+        (signInError ?? .unknownError).message
+    }
 }
 
 enum LoginState {
     case loadingLogo
     case loggedIn
     case notLoggedIn
-}
-
-enum AlertTypeLoginView {
-    case sessionExpired
-    case offlineMode
-    case generic
 }
 
 #Preview {

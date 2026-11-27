@@ -26,6 +26,8 @@
 - Preserve the existing file and folder organization: screen, screen sections, view models, models, and reusable components are separated by feature.
 - Write fixed navigation titles, control labels, and other UI text as string literals directly at the SwiftUI call site, for example `Picker("Goal Source", selection: ...)`. Keep data-driven display names, such as `IntakeSource.title`, on the types they describe.
 - Keep user-facing strings in English to match the current UI unless the user asks for localization or a language change.
+- Keep user-facing error titles and messages in their owning error types, such as `AuthError` or `AppError`, and reuse them in views and view models. Use `AppError.genericAlertTitle` for the generic error title and `AuthError.unknownError` for generic authentication failures.
+- Read `message` for display when the error is typed as `AuthError` or `AppError`. In both types, implement `LocalizedError.errorDescription` using `message` so `localizedDescription` returns the same text through `Error`.
 - Reuse shared components and extensions where the project already provides the same behavior; avoid duplicating formatting, nutrient conversion, colors, and toolbar styling.
 - Keep view models observable and avoid putting transient view-only presentation state in shared models unless multiple components need to read or update it.
 - Do not change visual behavior outside the requested feature. In particular, preserve existing navigation, sheets, swipe actions, context menus, animations, and accessibility affordances when editing a screen.

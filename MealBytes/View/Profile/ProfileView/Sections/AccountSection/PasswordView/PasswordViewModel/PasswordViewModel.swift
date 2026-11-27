@@ -27,9 +27,9 @@ final class PasswordViewModel {
     func changePassword() async {
         guard isFormValid else { return }
         
-        if let errorMessage = validatePassword() {
+        if let error = validatePassword() {
             await MainActor.run {
-                showErrorAlert(errorMessage)
+                showErrorAlert(error)
             }
             return
         }
@@ -60,24 +60,22 @@ final class PasswordViewModel {
             }
             
         } catch {
-            let errorMessage = handlePasswordError(
-                error as NSError
-            ).errorDescription ?? "Failed to update password."
+            let authError = handlePasswordError(error as NSError)
             
             await MainActor.run {
                 isSuccess = false
-                showErrorAlert(errorMessage)
+                showErrorAlert(authError)
             }
         }
     }
     
-    private func validatePassword() -> String? {
+    private func validatePassword() -> AuthError? {
         if newPassword != confirmPassword {
-            return AuthError.passwordMismatch.errorDescription
+            return .passwordMismatch
         }
         
         if newPassword.count < 6 {
-            return AuthError.weakPassword.errorDescription
+            return .weakPassword
         }
         
         return nil
@@ -116,9 +114,9 @@ final class PasswordViewModel {
         !confirmPassword.isEmpty
     }
     
-    private func showErrorAlert(_ message: String) {
-        alertTitle = "Error"
-        alertMessage = message
+    private func showErrorAlert(_ error: AuthError) {
+        alertTitle = error.alertTitle
+        alertMessage = error.message
         showAlert = true
     }
 }

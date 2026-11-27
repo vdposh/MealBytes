@@ -5,7 +5,7 @@
 //  Created by Vlad Posherstnik on 29/03/2025.
 //
 
-import SwiftUI
+import Foundation
 
 enum AuthError: Error, Identifiable, LocalizedError {
     var id: UUID {
@@ -26,7 +26,17 @@ enum AuthError: Error, Identifiable, LocalizedError {
     case offlineMode
     case unknownError
     
-    var errorDescription: String? {
+    var alertTitle: String {
+        switch self {
+        case .userNotVerified: "Verification Error"
+        case .networkError: AppError.network.alertTitle
+        case .sessionExpired: "Session Expired"
+        case .offlineMode: "Warning!"
+        default: AppError.genericAlertTitle
+        }
+    }
+
+    var message: String {
         switch self {
         case .invalidEmail:
             "The email address is invalid."
@@ -67,5 +77,9 @@ enum AuthError: Error, Identifiable, LocalizedError {
         case .unknownError:
             "Something went wrong while processing the request. Try again."
         }
+    }
+
+    var errorDescription: String? {
+        message
     }
 }

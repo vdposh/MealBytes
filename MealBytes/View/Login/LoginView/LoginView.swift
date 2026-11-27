@@ -18,8 +18,12 @@ struct LoginView: View {
             .toolbar {
                 loginViewToolbar
             }
-            .alert(isPresented: $loginViewModel.showAlert) {
-                loginViewModel.getLoginErrorAlert()
+            .alert(
+                loginViewModel.signInAlertTitle,
+                isPresented: $loginViewModel.showAlert
+            ) {
+            } message: {
+                Text(loginViewModel.signInAlertMessage)
             }
     }
     

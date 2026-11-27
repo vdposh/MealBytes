@@ -46,7 +46,6 @@ final class SearchViewModel {
     var selectedFood: Food?
     var selectedMealType: MealType = .breakfast
     var selectedSegment: ListSegment = .bookmarks
-    var addErrorMessage: String = ""
     var debouncedQuery: String = ""
     var query: String = "" {
         didSet {
@@ -208,7 +207,6 @@ final class SearchViewModel {
         selectedItems.removeAll()
         foodAlertTask?.cancel()
         query = ""
-        addErrorMessage = ""
         isSearchActive = false
         isEditingActive = false
         isFoodAddedAlertVisible = false
@@ -1071,14 +1069,7 @@ final class SearchViewModel {
                     isAddingLoading = false
                     isSingleAddingLoading = false
                     
-                    switch error {
-                    case let appError as AppError:
-                        addError = appError
-                        addErrorMessage = appError.errorDescription
-                    default:
-                        addError = .network
-                        addErrorMessage = AppError.network.errorDescription
-                    }
+                    addError = error as? AppError ?? .network
                     
                     showAddErrorAlert = true
                 }
@@ -1130,14 +1121,7 @@ final class SearchViewModel {
                 isAddingLoading = false
                 isSingleAddingLoading = false
                 
-                switch error {
-                case let appError as AppError:
-                    addError = appError
-                    addErrorMessage = appError.errorDescription
-                default:
-                    addError = .network
-                    addErrorMessage = AppError.network.errorDescription
-                }
+                addError = error as? AppError ?? .network
                 
                 showAddErrorAlert = true
             }
@@ -1780,11 +1764,11 @@ final class SearchViewModel {
     }
     
     var addErrorTitle: String {
-        switch addError {
-        case .network, .networkRefresh: return "Network Error"
-        case .decoding: return "Data Processing Issue"
-        default: return "Error"
-        }
+        addError?.alertTitle ?? AppError.genericAlertTitle
+    }
+
+    var addErrorMessage: String {
+        addError?.message ?? ""
     }
 }
 
