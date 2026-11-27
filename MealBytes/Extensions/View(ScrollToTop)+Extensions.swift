@@ -9,68 +9,41 @@ import SwiftUI
 import UIKit
 
 extension View {
-    func scrollToTop<Value: Equatable>(onChangeOf value: Value) -> some View {
-        overlay(alignment: .topLeading) {
-            ScrollToTopTrigger(value: value)
-                .frame(width: 0, height: 0)
-                .allowsHitTesting(false)
+    func scrollToTop<Value: Equatable>(
+        onChangeOf value: Value,
+        inSheet: Bool = false
+    ) -> some View {
+        onChange(of: value) {
+            guard let root = UIApplication.shared.connectedScenes
+                .compactMap({ $0 as? UIWindowScene })
+                .first(where: { $0.activationState == .foregroundActive })?
+                .keyWindow?.rootViewController else { return }
+
+            let controller = inSheet ?
+            root.presentedViewController ?? root
+            : root
+            controller.viewIfLoaded?.findScrollView()?.scrollToTop()
         }
     }
 }
 
-private struct ScrollToTopTrigger<Value: Equatable>: UIViewRepresentable {
-    let value: Value
-    
-    func makeUIView(context: Context) -> TriggerView {
-        let view = TriggerView(frame: .zero)
-        view.lastValue = value
-        view.isUserInteractionEnabled = false
-        return view
-    }
-    
-    func updateUIView(_ view: TriggerView, context: Context) {
-        guard view.lastValue != value else { return }
-        view.lastValue = value
-        
-        // Defer scrolling until after updateUIView returns.
-        Task { [weak view] in
-            guard let view,
-                  view.lastValue == value,
-                  let window = view.window else { return }
-            
-            var container = view.superview
-            while let ancestor = container, ancestor !== window {
-                if let scrollView = ancestor.findScrollView() {
-                    scrollView.scrollToTop()
-                    return
-                }
-                container = ancestor.superview
-            }
-        }
-    }
-    
-    final class TriggerView: UIView {
-        var lastValue: Value?
-    }
-}
-
-extension UIScrollView {
-    func scrollToTop(animated: Bool = true) {
+private extension UIScrollView {
+    func scrollToTop() {
         let topOffset = CGPoint(
             x: contentOffset.x,
             y: -adjustedContentInset.top
         )
-        setContentOffset(topOffset, animated: animated)
+        setContentOffset(topOffset, animated: true)
     }
 }
 
-extension UIView {
+private extension UIView {
     func findScrollView() -> UIScrollView? {
         if let scrollView = self as? UIScrollView {
             return scrollView
         }
         
-        for subview in subviews {
+        for subview in subviews where !subview.isHidden {
             if let scrollView = subview.findScrollView() {
                 return scrollView
             }

@@ -71,7 +71,7 @@ struct SearchViewContent: View {
             historySection
             resultsSection
         }
-        .scrollToTop(onChangeOf: mealType)
+        .scrollToTop(onChangeOf: mealType, inSheet: true)
         .animation(.default, value: searchViewModel.selectedMealType)
         .scrollDismissesKeyboard(.immediately)
         .overlay {
