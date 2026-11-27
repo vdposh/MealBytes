@@ -69,11 +69,12 @@ struct SearchView: View {
         } else {
             closeButton
             selectButton
+            filterButton
             
             DefaultToolbarItem(kind: .search, placement: .bottomBar)
+            
+            mealTypePicker
         }
-
-        mealTypePicker
     }
     
     // MARK: - Viewing Buttons
@@ -104,29 +105,47 @@ struct SearchView: View {
     private var mealTypePicker: some ToolbarContent {
         if !searchViewModel.isAddingLoading {
             ToolbarTitleMenu {
-                if !searchViewModel.isEditingActive {
+                Picker(
+                    "Meal Type",
+                    selection: searchViewModel.mealTypeBinding
+                ) {
+                    ForEach(MealType.allCases, id: \.self) { meal in
+                        Text(meal.rawValue).tag(meal)
+                    }
+                }
+            }
+        }
+    }
+    
+    // MARK: - Filter
+    @ToolbarContentBuilder
+    private var filterButton: some ToolbarContent {
+        if searchViewModel.shouldShowFilter {
+            ToolbarItem(placement: .bottomBar) {
+                Menu {
                     Picker(
-                        "Meal Type",
-                        selection: searchViewModel.mealTypeBinding
+                        "Filter:",
+                        selection: searchViewModel.segmentBinding
                     ) {
-                        ForEach(MealType.allCases, id: \.self) { meal in
-                            Text(meal.rawValue).tag(meal)
+                        ForEach(ListSegment.allCases, id: \.self) { segment in
+                            Label {
+                                Text(segment.rawValue)
+                            } icon: {
+                                Image(systemName: segment.systemImage)
+                            }
+                            .tag(segment)
                         }
                     }
-                    .labelsVisibility(.visible)
+                } label: {
+                    Image(
+                        systemName: searchViewModel.selectedSegment.systemImage
+                    )
                 }
-
-                Picker(
-                    "Filter:",
-                    selection: searchViewModel.segmentBinding
-                ) {
-                    ForEach(ListSegment.allCases, id: \.self) { segment in
-                        Text(segment.rawValue)
-                            .tag(segment)
-                    }
-                }
-                .labelsVisibility(.visible)
+                .menuOrder(.fixed)
+                .transaction { $0.animation = nil }
             }
+            
+            ToolbarSpacer(.fixed, placement: .bottomBar)
         }
     }
     

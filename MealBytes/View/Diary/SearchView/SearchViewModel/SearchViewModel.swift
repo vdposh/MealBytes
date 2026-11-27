@@ -1792,6 +1792,14 @@ enum ListSegment: String, CaseIterable {
     case all = "All Logs"
     case bookmarks = "Bookmarks"
     case recent = "Recent"
+    
+    var systemImage: String {
+        switch self {
+        case .all: "line.3.horizontal.decrease"
+        case .bookmarks: "bookmark"
+        case .recent: "clock"
+        }
+    }
 }
 
 extension SearchViewModel: SearchViewModelProtocol {}

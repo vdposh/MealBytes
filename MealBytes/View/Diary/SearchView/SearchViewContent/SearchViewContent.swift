@@ -100,6 +100,7 @@ struct SearchViewContent: View {
                 )
             } header: {
                 Text("Bookmarks")
+                    .foregroundStyle(Color.primary)
             }
         }
     }
@@ -115,6 +116,7 @@ struct SearchViewContent: View {
                 }
             } header: {
                 Text("Recent")
+                    .foregroundStyle(Color.primary)
             }
         }
     }
@@ -132,6 +134,7 @@ struct SearchViewContent: View {
                     }
                 } header: {
                     Text("Results")
+                        .foregroundStyle(Color.primary)
                 }
             }
             
