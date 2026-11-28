@@ -45,9 +45,9 @@ struct SearchView: View {
                 searchViewModel.refreshSelectAllState()
             }
         }
-//        .onReceiveSearchBarHitbox {
-//            searchViewModel.dismissEmptySearch()
-//        }
+        .onReceiveSearchBarHitbox {
+            searchViewModel.dismissEmptySearch()
+        }
         .alert(
             searchViewModel.addErrorTitle,
             isPresented: $searchViewModel.showAddErrorAlert

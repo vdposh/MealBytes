@@ -366,8 +366,10 @@ final class MainViewModel {
         let key = dateKey(for: dateToClear)
 
         withAnimation {
-            mealItemsByDate.removeValue(forKey: key)
-            recalculateNutrients(for: date)
+            for mealType in MealType.allCases {
+                mealItemsByDate[key]?[mealType] = []
+            }
+            recalculateNutrients(for: dateToClear)
         }
 
         Task {
