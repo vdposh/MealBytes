@@ -324,11 +324,10 @@ final class SearchViewModel {
         _ metadata: FoodMetadata,
         for mealType: MealType
     ) {
-        foodMetadataDict[metadata.foodId] = metadata
-        
-        var updatedMetadata = metadataByType[mealType] ?? [:]
-        updatedMetadata[metadata.foodId] = metadata
-        metadataByType[mealType] = updatedMetadata
+        metadataByType[mealType, default: [:]][metadata.foodId] = metadata
+        if selectedMealType == mealType {
+            foodMetadataDict[metadata.foodId] = metadata
+        }
     }
 
     /// Deletes metadata for food if it is not in history for the given mealType.
@@ -385,25 +384,23 @@ final class SearchViewModel {
         for ids: Set<Food.ID>,
         mealType: MealType
     ) async {
-        let orphanedIds = await MainActor.run { () -> [Int] in
-            var result: [Int] = []
+        guard !ids.isEmpty else { return }
 
-            for id in ids {
-                let inHistory = (historyByType[mealType] ?? []).contains {
-                    $0.searchFoodId == id
-                }
-                let inBookmarks = bookmarkedIdsByType[mealType]?.contains(
-                    id
-                ) ?? false
-                
-                guard !inHistory && !inBookmarks else { continue }
-                
-                foodMetadataDict.removeValue(forKey: id)
-                metadataByType[mealType]?.removeValue(forKey: id)
-                result.append(id)
+        let orphanedIds = await MainActor.run { () -> [Food.ID] in
+            guard let bookmarks = bookmarkedIdsByType[mealType] else {
+                return []
             }
+            let history = historyByType[mealType] ?? []
+            let orphanedIds = ids.subtracting(history.map(\.id))
+                .subtracting(bookmarks)
 
-            return result
+            for id in orphanedIds {
+                metadataByType[mealType]?.removeValue(forKey: id)
+                if selectedMealType == mealType {
+                    foodMetadataDict.removeValue(forKey: id)
+                }
+            }
+            return Array(orphanedIds)
         }
 
         guard !orphanedIds.isEmpty else { return }
@@ -904,49 +901,47 @@ final class SearchViewModel {
     }
 
     func addToHistory(_ food: Food, for mealType: MealType) async {
-        var history = historyByType[mealType] ?? []
-        
-        history.removeAll { $0.searchFoodId == food.searchFoodId }
-        history.insert(food, at: 0)
-        
-        var removedFoods: [Food] = []
-        while history.count > maxHistoryCount {
-            if let removed = history.popLast() {
-                removedFoods.append(removed)
-            }
+        let (history, evictedIds) = await MainActor.run {
+            updateHistory(adding: [food], for: mealType)
         }
-        
-        historyByType[mealType] = history
-        
-        let removedFoodsCopy = removedFoods
-        let historyCopy = history
-        
-        await MainActor.run {
-            for removedFood in removedFoodsCopy {
-                if !bookmarkedFoods.contains(removedFood.searchFoodId) {
-                    removeMetadataIfNotInHistory(
-                        for: removedFood,
-                        mealType: mealType
-                    )
-                }
-            }
-            
-            if selectedMealType == mealType {
-                historyFoods = historyCopy
-                    .filter { !bookmarkedFoods.contains($0.searchFoodId) }
-            }
-        }
-        
+
         Task {
             do {
                 try await firestore.addHistoryFirestore(history, for: mealType)
+                await deleteMetadataIfOrphaned(
+                    for: evictedIds,
+                    mealType: mealType
+                )
             } catch {
-                Logger.search
-                    .error(
-                        "addHistoryFirestore failed: \(error.localizedDescription)"
-                    )
+                Logger.search.error(
+                    "addHistoryFirestore failed: \(error.localizedDescription)"
+                )
             }
         }
+    }
+
+    private func historyAdding(
+        _ foods: [Food],
+        for mealType: MealType
+    ) -> [Food] {
+        var seenIds = Set<Food.ID>()
+        let history = foods + (historyByType[mealType] ?? [])
+        let uniqueFoods = history.filter { seenIds.insert($0.id).inserted }
+        return Array(uniqueFoods.prefix(maxHistoryCount))
+    }
+
+    private func updateHistory(
+        adding foods: [Food],
+        for mealType: MealType
+    ) -> (history: [Food], evictedIds: Set<Food.ID>) {
+        let previous = historyByType[mealType] ?? []
+        let history = historyAdding(foods, for: mealType)
+        let evictedIds = Set(previous.map(\.id)).subtracting(history.map(\.id))
+        historyByType[mealType] = history
+        if selectedMealType == mealType {
+            historyFoods = visibleHistory(for: mealType)
+        }
+        return (history, evictedIds)
     }
 
     /// Returns history for mealType excluding items already bookmarked.
@@ -1101,25 +1096,14 @@ final class SearchViewModel {
     func addHistoryOptimisticForAdd(for foods: [Food]) {
         guard !foods.isEmpty else { return }
 
-        let targetMealType = selectedMealType
-        var history = historyByType[targetMealType] ?? []
-        let newIds = Set(foods.map { $0.searchFoodId })
-        history.removeAll { newIds.contains($0.searchFoodId) }
-        history.insert(contentsOf: foods, at: 0)
-
-        while history.count > maxHistoryCount {
-            history.removeLast()
-        }
-
-        historyByType[targetMealType] = history
-
-        if selectedMealType == targetMealType {
-            withAnimation {
-                historyFoods = visibleHistory(for: targetMealType)
-                let resultIds = newIds.subtracting(bookmarkedFoods)
-                if !query.isEmpty && !resultIds.isEmpty {
-                    self.foods.removeAll { resultIds.contains($0.searchFoodId) }
-                }
+        let previewHistory = historyAdding(foods, for: selectedMealType)
+        withAnimation {
+            historyFoods = previewHistory.filter {
+                !bookmarkedFoods.contains($0.id)
+            }
+            let resultIds = Set(foods.map(\.id)).subtracting(bookmarkedFoods)
+            if !query.isEmpty && !resultIds.isEmpty {
+                self.foods.removeAll { resultIds.contains($0.id) }
             }
         }
     }
@@ -1138,10 +1122,11 @@ final class SearchViewModel {
             isFoodAddedAlertVisible = false
         }
 
+        let mealType = selectedMealType
         addMealItemsTask = Task {
             let success = await addMealItemsBatch(
                 for: foods,
-                to: selectedMealType,
+                to: mealType,
                 on: date,
                 singleAdd: singleAdd
             )
@@ -1169,6 +1154,7 @@ final class SearchViewModel {
         isFoodAddedAlertVisible = false
         addMealItemsTask = nil
         foodAlertTask = nil
+        historyFoods = visibleHistory(for: selectedMealType)
     }
 
     private func addMealItemsBatch(
@@ -1192,7 +1178,9 @@ final class SearchViewModel {
                     continue
                 }
                 
-                let metadata = foodMetadataDict[food.searchFoodId]
+                let metadata = await MainActor.run {
+                    metadataByType[mealType]?[food.searchFoodId]
+                }
                 
                 let amount: Double
                 let serving: Serving
@@ -1282,11 +1270,18 @@ final class SearchViewModel {
                 }
             }
             
-            let currentHistory = await MainActor.run {
-                historyByType[mealType] ?? []
+            let loggedIds = Set(finalItems.map(\.foodId))
+            let loggedFoods = foods.filter { loggedIds.contains($0.id) }
+            let (history, evictedIds) = await MainActor.run {
+                updateHistory(adding: loggedFoods, for: mealType)
             }
-            try await firestore
-                .addHistoryFirestore(currentHistory, for: mealType)
+            try await firestore.addHistoryFirestore(history, for: mealType)
+
+            let orphanCandidates = evictedIds.union(loggedIds)
+            await deleteMetadataIfOrphaned(
+                for: orphanCandidates,
+                mealType: mealType
+            )
         } catch {
             await showAddMealItemsError(error)
             return false
@@ -1294,7 +1289,8 @@ final class SearchViewModel {
 
         if singleAdd, let item = finalItems.last {
             await MainActor.run {
-                mainViewModel.addMealItemMainView(item, to: mealType, for: date)
+                mainViewModel
+                    .addMealItemMainView(item, to: mealType, for: date)
             }
         }
 
@@ -1723,6 +1719,7 @@ final class SearchViewModel {
 
             isAddingLoading = false
             isSingleAddingLoading = false
+            historyFoods = visibleHistory(for: selectedMealType)
             addError = error as? AppError ?? .network
             showAddErrorAlert = true
         }

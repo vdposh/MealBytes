@@ -295,7 +295,6 @@ final class FirebaseFirestore: FirebaseFirestoreProtocol {
     ) async throws {
         let uid = try currentUID
         
-        let encodedFoods = try foods.map { try Firestore.Encoder().encode($0) }
         let documentReference = firestore
             .collection("Users")
             .document(uid)
@@ -304,10 +303,13 @@ final class FirebaseFirestore: FirebaseFirestoreProtocol {
             .collection(mealType.rawValue.lowercased())
             .document("items")
         
-        try await documentReference.setData(
-            ["items": encodedFoods],
+        let batch = firestore.batch()
+        try batch.setData(
+            from: FoodItems(items: foods),
+            forDocument: documentReference,
             merge: true
         )
+        try await batch.commit()
     }
     
     // MARK: - Add Bookmarks
