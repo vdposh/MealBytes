@@ -77,7 +77,7 @@ struct MealHeaderView: View {
     }
 
     private var addText: some View {
-        Text("Add Food")
+        Text("Log Food")
             .frame(maxWidth: .infinity, alignment: .leading)
             .overlay(alignment: .trailing) {
                 if mainViewModel.hasItems(for: mealType) {

@@ -115,7 +115,7 @@ struct SearchViewContent: View {
                     foodRow(for: food)
                 }
             } header: {
-                Text("Recent")
+                Text("Recently Logged")
                     .foregroundStyle(Color.primary)
             }
         }

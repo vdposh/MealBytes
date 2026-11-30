@@ -18,7 +18,7 @@ struct FoodAddedAlertView: View {
                 Image(systemName: "text.badge.plus")
                     .transition(.blurReplace)
                 
-                Text("Added to Diary")
+                Text("Logged in Diary")
                     .fontWeight(.medium)
                     .font(.subheadline)
                     .transition(.blurReplace)

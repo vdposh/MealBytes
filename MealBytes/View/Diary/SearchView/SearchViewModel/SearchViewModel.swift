@@ -1034,7 +1034,7 @@ final class SearchViewModel {
         if recent == 0 {
             noun = bookmarks == 1 ? "bookmark" : "bookmarks"
         } else if bookmarks == 0 {
-            noun = recent == 1 ? "recent log" : "recent logs"
+            noun = recent == 1 ? "food" : "foods"
         } else {
             noun = total == 1 ? "item" : "items"
         }
@@ -1047,7 +1047,7 @@ final class SearchViewModel {
         let recent = selectedHistoryCount
 
         let bookmarkNoun = bookmarks == 1 ? "bookmark" : "bookmarks"
-        let recentNoun = recent == 1 ? "recent log" : "recent logs"
+        let recentNoun = recent == 1 ? "recently logged food" : "recently logged foods"
 
         let target: String
         if recent == 0 {
@@ -1058,7 +1058,7 @@ final class SearchViewModel {
             target = "\(bookmarks) \(bookmarkNoun) and \(recent) \(recentNoun)"
         }
 
-        return "\(target) will be deleted."
+        return "\(target) will be removed."
     }
 
     // MARK: - Add Meal Items
@@ -1087,7 +1087,8 @@ final class SearchViewModel {
     }
 
     func isDestructiveAdd(for food: Food) -> Bool {
-        guard historyFoods.first?.searchFoodId != food.searchFoodId else {
+        guard !isBookmarkedSearchView(food),
+              historyFoods.first?.searchFoodId != food.searchFoodId else {
             return false
         }
 
@@ -1115,8 +1116,9 @@ final class SearchViewModel {
         if selectedMealType == targetMealType {
             withAnimation {
                 historyFoods = visibleHistory(for: targetMealType)
-                if !query.isEmpty {
-                    self.foods.removeAll { newIds.contains($0.searchFoodId) }
+                let resultIds = newIds.subtracting(bookmarkedFoods)
+                if !query.isEmpty && !resultIds.isEmpty {
+                    self.foods.removeAll { resultIds.contains($0.searchFoodId) }
                 }
             }
         }
@@ -1522,7 +1524,7 @@ final class SearchViewModel {
             if recent == 0 && results == 0 {
                 noun = bookmarks == 1 ? "Bookmark" : "Bookmarks"
             } else if bookmarks == 0 && results == 0 {
-                noun = "Recent"
+                noun = recent == 1 ? "Log" : "Logs"
             } else {
                 noun = total == 1 ? "item" : "items"
             }
@@ -1538,7 +1540,7 @@ final class SearchViewModel {
 
         let noun = segment == .bookmarks
         ? (count == 1 ? "Bookmark" : "Bookmarks")
-        : "Recent"
+        : (count == 1 ? "Recently Logged Food" : "Recently Logged Foods")
 
         guard count > 0 else { return "Select" }
 
@@ -1738,7 +1740,7 @@ final class SearchViewModel {
 enum ListSegment: String, CaseIterable {
     case all = "All Logs"
     case bookmarks = "Bookmarks"
-    case recent = "Recent"
+    case recent = "Recently Logged"
     
     var systemImage: String {
         switch self {

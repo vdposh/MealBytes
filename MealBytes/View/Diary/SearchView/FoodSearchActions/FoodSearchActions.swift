@@ -63,7 +63,7 @@ struct FoodSearchActions: View {
                 }
             )
         } label: {
-            Label("Add", systemImage: "plus")
+            Label("Log", systemImage: "plus")
         }
         .tint(.accent)
     }

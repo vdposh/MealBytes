@@ -47,7 +47,7 @@ enum AppError: Error, Identifiable, LocalizedError, Equatable {
         case .noBookmarks:
             "No bookmarks yet"
         case .noRecent:
-            "No recent logs yet"
+            "No recently logged foods"
         case .disconnected:
             "Account disconnected. Log out and log back in to restore data sync."
         }
@@ -70,7 +70,7 @@ enum AppError: Error, Identifiable, LocalizedError, Equatable {
         case .noBookmarks:
             "No \(mealType.rawValue) bookmarks yet"
         case .noRecent:
-            "No \(mealType.rawValue) recent logs yet"
+            "No foods logged recently for \(mealType.rawValue.lowercased())"
         case .disconnected:
             "Disconnected"
         }
@@ -79,11 +79,11 @@ enum AppError: Error, Identifiable, LocalizedError, Equatable {
     func message(for mealType: MealType) -> String {
         switch self {
         case .noEntries:
-            "Search for foods and add them to the diary or bookmarks."
+            "Search for foods, then log them in the diary or bookmark them."
         case .noBookmarks:
             "Add favorite foods to bookmarks and they will appear here."
         case .noRecent:
-            "Foods added to the diary appear here unless bookmarked."
+            "Foods logged in the diary appear here unless bookmarked."
         default:
             message
         }

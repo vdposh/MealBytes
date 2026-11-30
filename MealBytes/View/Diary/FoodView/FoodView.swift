@@ -225,7 +225,7 @@ struct FoodView: View {
                             dismiss()
                         }
                     } label: {
-                        Text("Add")
+                        Text("Log")
                             .fontWeight(.medium)
                     }
                     .disabled(!foodViewModel.canAddFood)

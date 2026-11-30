@@ -216,7 +216,7 @@ struct SearchView: View {
                     }
                 )
             } label: {
-                Text("Add")
+                Text("Log")
                     .fontWeight(.medium)
             }
             .transaction { $0.animation = nil }
