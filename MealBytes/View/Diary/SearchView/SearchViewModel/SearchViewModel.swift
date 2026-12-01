@@ -73,6 +73,7 @@ final class SearchViewModel {
     @ObservationIgnored private var historyByType: [MealType: [Food]] = [:]
     @ObservationIgnored private let maxHistoryCount = 12
     
+    private var matchedSearchFoodIds: Set<Food.ID> = []
     private var loggedSearchResultIds: [MealType: Set<Food.ID>] = [:]
     private var currentPage = 0
     private var hasNextPage = false
@@ -107,16 +108,16 @@ final class SearchViewModel {
             }
         )
     }
-
+    
     func performSearch(_ query: String, page: Int? = nil) {
         if query.isEmpty {
             resetSearch()
             return
         }
         guard query == debouncedQuery else { return }
-
+        
         currentSearchTask?.cancel()
-
+        
         let page = page ?? requestedPage
         requestedPage = page
         isLoading = true
@@ -128,15 +129,16 @@ final class SearchViewModel {
                     query: searchQuery,
                     page: page
                 )
-
+                
                 await MainActor.run {
-                    guard !Task.isCancelled, debouncedQuery == searchQuery else {
+                    guard !Task.isCancelled,
+                          debouncedQuery == searchQuery else {
                         return
                     }
-
+                    
                     appError = nil
                     isLoading = false
-
+                    
                     if response.foods.isEmpty && page > currentPage {
                         requestedPage = currentPage
                         hasNextPage = false
@@ -146,22 +148,26 @@ final class SearchViewModel {
                     } else {
                         currentPage = page
                         foods = response.foods
+                        matchedSearchFoodIds.formUnion(
+                            response.foods.lazy.map(\.id)
+                        )
                         hasNextPage = response.hasNextPage(after: page)
                     }
                 }
             } catch {
                 await MainActor.run {
-                    guard !Task.isCancelled, debouncedQuery == searchQuery else {
+                    guard !Task.isCancelled,
+                          debouncedQuery == searchQuery else {
                         return
                     }
-
+                    
                     appError = error as? AppError ?? .networkRefresh
                     isLoading = false
                 }
             }
         }
     }
-
+    
     private func handleQueryChange() {
         if query.isEmpty {
             resetSearch()
@@ -182,16 +188,17 @@ final class SearchViewModel {
             self.startSearch(for: self.query)
         }
     }
-
+    
     private func startSearch(for query: String) {
         debouncedQuery = query
         currentPage = 0
         hasNextPage = false
         foods = []
+        matchedSearchFoodIds.removeAll()
         loggedSearchResultIds.removeAll()
         performSearch(query, page: 0)
     }
-
+    
     private func resetSearch() {
         currentSearchTask?.cancel()
         currentSearchTask = nil
@@ -200,19 +207,20 @@ final class SearchViewModel {
         currentPage = 0
         requestedPage = 0
         hasNextPage = false
+        matchedSearchFoodIds.removeAll()
         loggedSearchResultIds.removeAll()
         foods = favoriteFoods
         appError = nil
         isLoading = false
         debouncedQuery = ""
     }
-
+    
     func dismissEmptySearch() {
         if query.isEmpty && isSearchActive {
             isSearchActive = false
         }
     }
-
+    
     // MARK: - Search View
     func resetSearchView() {
         selectedItems.removeAll()
@@ -227,7 +235,7 @@ final class SearchViewModel {
         addError = nil
         foodAlertTask = nil
     }
-
+    
     func loadSearchViewData() async {
         async let segmentTask: () = loadSelectedSegment()
         
@@ -244,7 +252,7 @@ final class SearchViewModel {
         
         await segmentTask
     }
-
+    
     func displaySearchViewData(
         for mealType: MealType,
         animated: Bool = false
@@ -256,7 +264,7 @@ final class SearchViewModel {
             
             self.historyFoods = self.visibleHistory(for: mealType)
             self.selectedMealType = mealType
-
+            
             if self.query.isEmpty {
                 self.foods = self.favoriteFoods
                 self.isLoading = false
@@ -271,22 +279,22 @@ final class SearchViewModel {
             update()
         }
     }
-
+    
     var mealTypeBinding: Binding<MealType> {
         Binding(
             get: { self.selectedMealType },
             set: { self.displaySearchViewData(for: $0, animated: true) }
         )
     }
-
+    
     var isDismissDisabled: Bool {
         (isSearchActive && !query.isEmpty) || isEditingActive
     }
-
+    
     var energyUnit: EnergyUnit {
         mainViewModel.energyUnit
     }
-
+    
     // MARK: - Food Metadata
     func loadMetadataSearchView() async {
         guard firebaseAuth.currentUserExists() else { return }
@@ -314,7 +322,7 @@ final class SearchViewModel {
             }
         }
     }
-
+    
     func updateMetadata(
         _ metadata: FoodMetadata,
         for mealType: MealType
@@ -324,7 +332,7 @@ final class SearchViewModel {
             foodMetadataDict[metadata.foodId] = metadata
         }
     }
-
+    
     /// Deletes metadata for food if it is not in history for the given mealType.
     private func removeMetadataIfNotInHistory(
         for food: Food,
@@ -355,7 +363,7 @@ final class SearchViewModel {
             }
         }
     }
-
+    
     /// Removes metadata from memory for foods not in history and returns their ids.
     private func orphanedMetadataIds(
         for foods: [Food],
@@ -374,13 +382,13 @@ final class SearchViewModel {
             return food.searchFoodId
         }
     }
-
+    
     private func deleteMetadataIfOrphaned(
         for ids: Set<Food.ID>,
         mealType: MealType
     ) async {
         guard !ids.isEmpty else { return }
-
+        
         let orphanedIds = await MainActor.run { () -> [Food.ID] in
             guard let bookmarks = bookmarkedIdsByType[mealType] else {
                 return []
@@ -388,7 +396,7 @@ final class SearchViewModel {
             let history = historyByType[mealType] ?? []
             let orphanedIds = ids.subtracting(history.map(\.id))
                 .subtracting(bookmarks)
-
+            
             for id in orphanedIds {
                 metadataByType[mealType]?.removeValue(forKey: id)
                 if selectedMealType == mealType {
@@ -397,9 +405,9 @@ final class SearchViewModel {
             }
             return Array(orphanedIds)
         }
-
+        
         guard !orphanedIds.isEmpty else { return }
-
+        
         do {
             try await firestore.deleteFoodMetadataBatch(
                 for: orphanedIds,
@@ -411,16 +419,16 @@ final class SearchViewModel {
             )
         }
     }
-
+    
     // MARK: - Bookmarks
     func loadBookmarksSearchView(for mealType: MealType) async {
         guard firebaseAuth.currentUserExists() else { return }
-
+        
         do {
             let favorites = try await firestore.loadBookmarksFirestore(
                 for: mealType
             )
-
+            
             await MainActor.run {
                 applyBookmarks(favorites, for: mealType)
             }
@@ -430,23 +438,23 @@ final class SearchViewModel {
             }
         }
     }
-
+    
     func isBookmarkedSearchView(_ food: Food) -> Bool {
         bookmarkedFoods.contains(food.searchFoodId)
     }
-
+    
     func isBookmarked(_ food: Food, for mealType: MealType) -> Bool {
         let bookmarked = bookmarkedIdsByType[mealType] ?? []
         return bookmarked.contains(food.searchFoodId)
     }
-
+    
     /// Applies bookmarks: updates dictionaries and current display if needed.
     private func applyBookmarks(_ favorites: [Food], for mealType: MealType) {
         let bookmarked = Set(favorites.map { $0.searchFoodId })
-
+        
         bookmarksByType[mealType] = favorites
         bookmarkedIdsByType[mealType] = bookmarked
-
+        
         if selectedMealType == mealType {
             applyCurrentBookmarks(
                 favorites: favorites,
@@ -454,7 +462,7 @@ final class SearchViewModel {
             )
         }
     }
-
+    
     /// Syncs displayed bookmark state for the current mealType.
     private func applyCurrentBookmarks(
         favorites: [Food],
@@ -462,17 +470,17 @@ final class SearchViewModel {
     ) {
         favoriteFoods = favorites
         bookmarkedFoods = bookmarked
-
+        
         let allHistory = historyByType[selectedMealType] ?? []
         historyFoods = allHistory.filter {
             !bookmarked.contains($0.searchFoodId)
         }
-
+        
         if query.isEmpty {
             foods = favorites
         }
     }
-
+    
     /// Rolls back bookmark state to the given snapshot.
     private func rollbackBookmarks(
         favorites: [Food],
@@ -481,7 +489,7 @@ final class SearchViewModel {
     ) {
         bookmarksByType[mealType] = favorites
         bookmarkedIdsByType[mealType] = bookmarked
-
+        
         if selectedMealType == mealType {
             applyCurrentBookmarks(
                 favorites: favorites,
@@ -489,25 +497,25 @@ final class SearchViewModel {
             )
         }
     }
-
+    
     // MARK: - Remove Bookmarks
     func removeBookmarks(for ids: Set<Food.ID>) async {
         let originalFavoriteFoods = favoriteFoods
         let originalBookmarkedFoods = bookmarkedFoods
-
+        
         let foodsToRemove = favoriteFoods.filter {
             ids.contains($0.searchFoodId)
         }
-
+        
         let orphanedIds = await MainActor.run { () -> [Int] in
             withAnimation {
                 favoriteFoods.removeAll { ids.contains($0.searchFoodId) }
                 bookmarkedFoods.subtract(ids)
                 bookmarksByType[selectedMealType] = favoriteFoods
                 bookmarkedIdsByType[selectedMealType] = bookmarkedFoods
-
+                
                 historyFoods = visibleHistory(for: selectedMealType)
-
+                
                 if query.isEmpty {
                     foods = favoriteFoods
                 }
@@ -551,7 +559,7 @@ final class SearchViewModel {
             }
         }
     }
-
+    
     func removeSelectedBookmarks(ids: Set<Food.ID>) async {
         let filtered = favoriteFoods
             .filter { ids.contains($0.searchFoodId) }
@@ -559,7 +567,7 @@ final class SearchViewModel {
         
         await removeBookmarks(for: Set(filtered))
     }
-
+    
     // MARK: - Toggle Bookmark
     @MainActor
     func toggleBookmarkOptimistic(for food: Food, mealType: MealType) {
@@ -567,7 +575,7 @@ final class SearchViewModel {
             for: food,
             mealType: mealType
         )
-
+        
         Task {
             await persistBookmarkToggle(
                 for: mealType,
@@ -575,7 +583,7 @@ final class SearchViewModel {
             )
         }
     }
-
+    
     func toggleBookmarkSearchView(
         for food: Food,
         mealType: MealType,
@@ -594,7 +602,7 @@ final class SearchViewModel {
             originalFavorites: originalFavorites
         )
     }
-
+    
     private func applyBookmarkToggle(
         for food: Food,
         mealType: MealType,
@@ -629,7 +637,7 @@ final class SearchViewModel {
         
         return originalFavorites
     }
-
+    
     private func persistBookmarkToggle(
         for mealType: MealType,
         originalFavorites: [Food]
@@ -648,7 +656,7 @@ final class SearchViewModel {
             }
         }
     }
-
+    
     // MARK: - Add Bookmarks
     func addBookmarks(for foods: [Food]) async {
         guard !foods.isEmpty else { return }
@@ -698,11 +706,11 @@ final class SearchViewModel {
             }
         }
     }
-
+    
     // MARK: - Reorder Bookmarks
     func bookmarksMoveAction(for items: [Food]) -> ((IndexSet, Int) -> Void)? {
         guard !isSearchActive else { return nil }
-
+        
         let mealType = selectedMealType
         return { [weak self] indices, newOffset in
             guard let self, self.selectedMealType == mealType,
@@ -714,7 +722,7 @@ final class SearchViewModel {
             )
         }
     }
-
+    
     private func moveBookmarks(
         from indices: IndexSet,
         to newOffset: Int,
@@ -723,7 +731,7 @@ final class SearchViewModel {
         guard !indices.isEmpty,
               indices.allSatisfy(filteredBookmarks.indices.contains),
               (0...filteredBookmarks.count).contains(newOffset) else { return }
-
+        
         let movedIDs = Set(indices.map { filteredBookmarks[$0].searchFoodId })
         let source = IndexSet(favoriteFoods.indices.filter {
             movedIDs.contains(favoriteFoods[$0].searchFoodId)
@@ -731,7 +739,7 @@ final class SearchViewModel {
         let nextFood = filteredBookmarks.dropFirst(newOffset).first
         let destination = nextFood.flatMap { favoriteFoods.firstIndex(of: $0) }
         ?? favoriteFoods.endIndex
-
+        
         var updatedFavorites = favoriteFoods
         updatedFavorites.move(fromOffsets: source, toOffset: destination)
         guard filteredByQuery(updatedFavorites) != filteredBookmarks else {
@@ -756,7 +764,7 @@ final class SearchViewModel {
             }
         }
     }
-
+    
     /// Persists bookmarks for the given mealType.
     private func persistBookmarks(
         _ favorites: [Food],
@@ -772,7 +780,7 @@ final class SearchViewModel {
                 .error("saveBookmarks failed: \(error.localizedDescription)")
         }
     }
-
+    
     // MARK: - Move Bookmarks
     func moveBookmarkBinding(for food: Food) -> Binding<MealType> {
         Binding(
@@ -787,7 +795,7 @@ final class SearchViewModel {
             }
         )
     }
-
+    
     func moveSelectedBookmarksBinding(
         onExitEditMode: @escaping () -> Void
     ) -> Binding<MealType> {
@@ -798,9 +806,9 @@ final class SearchViewModel {
                 let foodsToMove = self.favoriteFoods.filter {
                     ids.contains($0.searchFoodId)
                 }
-
+                
                 onExitEditMode()
-
+                
                 Task {
                     await self.transferBookmarks(
                         for: foodsToMove,
@@ -810,23 +818,23 @@ final class SearchViewModel {
             }
         )
     }
-
+    
     func transferBookmarks(for foods: [Food], to mealType: MealType) async {
         let fromMealType = selectedMealType
         guard fromMealType != mealType else { return }
-
+        
         let fromIds = Set(foods.map { $0.searchFoodId })
         let fromExisting = bookmarksByType[fromMealType] ?? []
         let fromUpdated = fromExisting.filter {
             !fromIds.contains($0.searchFoodId)
         }
-
+        
         let toExisting = bookmarksByType[mealType] ?? []
         let toExistingIds = Set(toExisting.map { $0.searchFoodId })
         let toUpdated = toExisting + foods.filter {
             !toExistingIds.contains($0.searchFoodId)
         }
-
+        
         await MainActor.run {
             withAnimation {
                 bookmarksByType[fromMealType] = fromUpdated
@@ -875,16 +883,16 @@ final class SearchViewModel {
                 .error("moveBookmarks failed: \(error.localizedDescription)")
         }
     }
-
+    
     // MARK: - History
     func loadHistorySearchView(for mealType: MealType) async {
         guard firebaseAuth.currentUserExists() else { return }
-
+        
         do {
             let history = try await firestore.loadHistoryFirestore(
                 for: mealType
             )
-
+            
             await MainActor.run {
                 historyByType[mealType] = history
             }
@@ -894,12 +902,12 @@ final class SearchViewModel {
             }
         }
     }
-
+    
     func addToHistory(_ food: Food, for mealType: MealType) async {
         let (history, evictedIds) = await MainActor.run {
             updateHistory(adding: [food], for: mealType)
         }
-
+        
         Task {
             do {
                 try await firestore.addHistoryFirestore(history, for: mealType)
@@ -914,7 +922,7 @@ final class SearchViewModel {
             }
         }
     }
-
+    
     private func historyAdding(
         _ foods: [Food],
         for mealType: MealType
@@ -924,7 +932,7 @@ final class SearchViewModel {
         let uniqueFoods = history.filter { seenIds.insert($0.id).inserted }
         return Array(uniqueFoods.prefix(maxHistoryCount))
     }
-
+    
     private func updateHistory(
         adding foods: [Food],
         for mealType: MealType
@@ -938,14 +946,14 @@ final class SearchViewModel {
         }
         return (history, evictedIds)
     }
-
+    
     /// Returns history for mealType excluding items already bookmarked.
     private func visibleHistory(for mealType: MealType) -> [Food] {
         let bookmarked = bookmarkedIdsByType[mealType] ?? []
         let allHistory = historyByType[mealType] ?? []
         return allHistory.filter { !bookmarked.contains($0.searchFoodId) }
     }
-
+    
     // MARK: - Delete Items
     func deleteSearchViewItems(for ids: Set<Food.ID>) async {
         let mealType = selectedMealType
@@ -1009,21 +1017,21 @@ final class SearchViewModel {
             }
         }
     }
-
+    
     var isDeleteButtonDisabled: Bool {
         guard !selectedItems.isEmpty else { return true }
-
+        
         let deletableIds = Set(filteredBookmarks.map(\.searchFoodId))
             .union(filteredHistory.map(\.searchFoodId))
-
+        
         return selectedItems.isDisjoint(with: deletableIds)
     }
-
+    
     var deleteItemsTitle: String {
         let bookmarks = selectedBookmarksCount
         let recent = selectedHistoryCount
         let total = bookmarks + recent
-
+        
         let noun: CountedNoun
         if recent == 0 {
             noun = .bookmark
@@ -1032,17 +1040,17 @@ final class SearchViewModel {
         } else {
             noun = .item
         }
-
+        
         return "Delete \(total) \(noun.form(for: total))"
     }
-
+    
     var deleteItemsMessage: String {
         let bookmarks = selectedBookmarksCount
         let recent = selectedHistoryCount
-
+        
         let bookmarkNoun = CountedNoun.bookmark.form(for: bookmarks)
         let recentNoun = CountedNoun.recentEntry.form(for: recent)
-
+        
         let target: String
         if recent == 0 {
             target = "\(bookmarks) selected \(bookmarkNoun)"
@@ -1051,49 +1059,49 @@ final class SearchViewModel {
         } else {
             target = "\(bookmarks) \(bookmarkNoun) and \(recent) \(recentNoun)"
         }
-
+        
         return "\(target) will be deleted."
     }
-
+    
     // MARK: - Add Meal Items
     var selectedFoodsToAdd: [Food] {
         let ids = selectedItems
         guard !ids.isEmpty else { return [] }
-
+        
         let bookmarked = favoriteFoods.filter {
             ids.contains($0.searchFoodId)
         }
         let bookmarkedIds = Set(bookmarked.map { $0.searchFoodId })
-
+        
         let recent = historyFoods.filter {
             ids.contains($0.searchFoodId) &&
             !bookmarkedIds.contains($0.searchFoodId)
         }
         let recentIds = Set(recent.map { $0.searchFoodId })
-
+        
         let results = filteredResults.filter {
             ids.contains($0.searchFoodId) &&
             !bookmarkedIds.contains($0.searchFoodId) &&
             !recentIds.contains($0.searchFoodId)
         }
-
+        
         return bookmarked + recent + results
     }
-
+    
     func isDestructiveAdd(for food: Food) -> Bool {
         guard !isBookmarkedSearchView(food),
               historyFoods.first?.searchFoodId != food.searchFoodId else {
             return false
         }
-
+        
         return !query.isEmpty || historyFoods.contains {
             $0.searchFoodId == food.searchFoodId
         }
     }
-
+    
     func addHistoryOptimisticForAdd(for foods: [Food]) {
         guard !foods.isEmpty else { return }
-
+        
         let previewHistory = historyAdding(foods, for: selectedMealType)
         withAnimation {
             historyFoods = previewHistory.filter {
@@ -1101,7 +1109,7 @@ final class SearchViewModel {
             }
         }
     }
-
+    
     func startAddMealItems(
         for foods: [Food],
         on date: Date,
@@ -1109,21 +1117,21 @@ final class SearchViewModel {
         onSuccess: @escaping () -> Void
     ) {
         addMealItemsTask?.cancel()
-
+        
         let mealType = selectedMealType
         let searchQuery = debouncedQuery
         let searchPage = currentPage
         let resultIds = singleAdd && !searchQuery.isEmpty
         ? Set(filteredResults.map(\.id)).intersection(foods.map(\.id))
         : []
-
+        
         if singleAdd {
             addHistoryOptimisticForAdd(for: foods)
             foodAlertTask?.cancel()
             isSingleAddingLoading = true
             isFoodAddedAlertVisible = false
         }
-
+        
         addMealItemsTask = Task {
             guard let loggedIds = await addMealItemsBatch(
                 for: foods,
@@ -1131,21 +1139,21 @@ final class SearchViewModel {
                 on: date,
                 singleAdd: singleAdd
             ) else { return }
-
+            
             await MainActor.run {
                 guard !Task.isCancelled else { return }
-
+                
                 if singleAdd {
                     withAnimation {
                         isSingleAddingLoading = false
                     }
-
+                    
                     let loggedResultIds = resultIds.intersection(loggedIds)
                     if !loggedResultIds.isEmpty,
                        debouncedQuery == searchQuery {
                         loggedSearchResultIds[mealType, default: []]
                             .formUnion(loggedResultIds)
-
+                        
                         if selectedMealType == mealType,
                            currentPage == searchPage,
                            filteredResults.isEmpty {
@@ -1157,12 +1165,12 @@ final class SearchViewModel {
                         }
                     }
                 }
-
+                
                 onSuccess()
             }
         }
     }
-
+    
     func cancelAddMealItems() {
         addMealItemsTask?.cancel()
         foodAlertTask?.cancel()
@@ -1173,7 +1181,7 @@ final class SearchViewModel {
         foodAlertTask = nil
         historyFoods = visibleHistory(for: selectedMealType)
     }
-
+    
     private func addMealItemsBatch(
         for foods: [Food],
         to mealType: MealType,
@@ -1256,7 +1264,7 @@ final class SearchViewModel {
         
         let shouldSave = await MainActor.run {
             guard !Task.isCancelled else { return false }
-
+            
             if !singleAdd {
                 for item in finalItems {
                     mainViewModel.addMealItemMainView(
@@ -1266,11 +1274,11 @@ final class SearchViewModel {
                     )
                 }
             }
-
+            
             return true
         }
         guard shouldSave else { return nil }
-
+        
         let loggedIds = Set(finalItems.map(\.foodId))
         let loggedFoods = foods.filter { loggedIds.contains($0.id) }
         do {
@@ -1293,7 +1301,7 @@ final class SearchViewModel {
                 updateHistory(adding: loggedFoods, for: mealType)
             }
             try await firestore.addHistoryFirestore(history, for: mealType)
-
+            
             let orphanCandidates = evictedIds.union(loggedIds)
             await deleteMetadataIfOrphaned(
                 for: orphanCandidates,
@@ -1303,17 +1311,17 @@ final class SearchViewModel {
             await showAddMealItemsError(error)
             return nil
         }
-
+        
         if singleAdd, let item = finalItems.last {
             await MainActor.run {
                 mainViewModel
                     .addMealItemMainView(item, to: mealType, for: date)
             }
         }
-
+        
         return loggedIds
     }
-
+    
     // MARK: - Batch Helpers
     private func makeMealItem(
         from food: Food,
@@ -1338,7 +1346,7 @@ final class SearchViewModel {
             mealType: mealType
         )
     }
-
+    
     private func makeFoodMetadata(
         from food: Food,
         serving: Serving,
@@ -1370,7 +1378,7 @@ final class SearchViewModel {
             nutrients: nutrients
         )
     }
-
+    
     private func storageNutrients(
         for serving: Serving,
         amount: Double
@@ -1386,7 +1394,7 @@ final class SearchViewModel {
                 : scaled
             }
     }
-
+    
     private func adjustedMacros(
         from nutrients: [NutrientType: Double]
     ) -> (calories: Double, fat: Double, carbs: Double, protein: Double) {
@@ -1397,7 +1405,7 @@ final class SearchViewModel {
             nutrients[.protein] ?? 0
         )
     }
-
+    
     // MARK: - Segment
     var segmentBinding: Binding<ListSegment> {
         Binding(
@@ -1405,7 +1413,7 @@ final class SearchViewModel {
             set: { self.selectSegment($0) }
         )
     }
-
+    
     var shouldShowFilter: Bool {
         query.isEmpty &&
         !isAddingLoading &&
@@ -1415,7 +1423,7 @@ final class SearchViewModel {
             !filteredResults.isEmpty
         )
     }
-
+    
     func selectSegment(_ segment: ListSegment) {
         guard selectedSegment != segment else { return }
         
@@ -1436,7 +1444,7 @@ final class SearchViewModel {
             }
         }
     }
-
+    
     private func loadSelectedSegment() async {
         do {
             let raw = try await firestore.loadSelectedSegmentFirestore()
@@ -1450,17 +1458,17 @@ final class SearchViewModel {
                 )
         }
     }
-
+    
     // MARK: - Edit Mode
     var shouldShowSelect: Bool {
         guard !isAddingLoading else { return false }
-
+        
         if !debouncedQuery.isEmpty {
             return !filteredResults.isEmpty
             || !filteredBookmarks.isEmpty
             || !filteredHistory.isEmpty
         }
-
+        
         switch selectedSegment {
         case .bookmarks:
             return !favoriteFoods.isEmpty
@@ -1470,17 +1478,17 @@ final class SearchViewModel {
             return !favoriteFoods.isEmpty || !historyFoods.isEmpty
         }
     }
-
+    
     func handleEditModeChange(_ isEditing: Bool) {
         withAnimation {
             isEditingActive = isEditing
         }
-
+        
         if query.isEmpty && isSearchActive {
             isSearchActive = false
         }
     }
-
+    
     var selectedItemsBinding: Binding<Set<Food.ID>> {
         Binding(
             get: { self.selectedItems },
@@ -1491,13 +1499,13 @@ final class SearchViewModel {
             }
         )
     }
-
+    
     func refreshSelectAllState() {
         let sourceIds = currentSegmentFoodIds
         isAllSelected = !sourceIds.isEmpty
         && sourceIds.isSubset(of: selectedItems)
     }
-
+    
     var currentSegmentFoodIds: Set<Food.ID> {
         let sourceFoods: [Food]
         switch selectedSegment {
@@ -1508,7 +1516,7 @@ final class SearchViewModel {
         
         return Set(sourceFoods.map { $0.searchFoodId })
     }
-
+    
     // MARK: - UI Helper
     var selectedFoodsToBookmark: [Food] {
         let recent = historyFoods.filter {
@@ -1516,13 +1524,13 @@ final class SearchViewModel {
         }
         return recent + selectedResultsFoods
     }
-
+    
     var navigationSubtitleText: String {
         isEditingActive
         ? selectionStatusText(for: selectedSegment,edit: false)
         : ""
     }
-
+    
     func selectionStatusText(
         for segment: ListSegment,
         edit: Bool = false
@@ -1530,15 +1538,15 @@ final class SearchViewModel {
         if edit, segment == .recent, let resultsSelectionStatusText {
             return resultsSelectionStatusText
         }
-
+        
         if segment == .all || (!edit && !debouncedQuery.isEmpty) {
             let bookmarks = selectedBookmarksCount
             let recent = selectedHistoryCount
             let results = selectedResultsFoods.count
             let total = bookmarks + recent + results
-
+            
             guard total > 0 else { return "Select" }
-
+            
             let noun: CountedNoun
             if recent == 0 && results == 0 {
                 noun = .bookmark
@@ -1549,77 +1557,77 @@ final class SearchViewModel {
             } else {
                 noun = .item
             }
-
+            
             let form = noun.form(for: total)
             return edit
             ? "Edit \(total) \(form)"
             : "\(total) \(form)"
         }
-
+        
         let count = segment == .bookmarks
         ? selectedBookmarksCount
         : selectedHistoryCount
-
+        
         guard count > 0 else { return "Select" }
-
+        
         let noun: CountedNoun = segment == .bookmarks
         ? .bookmark
         : .recentEntry
         let form = noun.form(for: count)
         return edit ? "Edit \(count) \(form)" : "\(count) \(form)"
     }
-
+    
     private var resultsSelectionStatusText: String? {
         let results = selectedResultsFoods.count
         guard results > 0 else { return nil }
         let resultNoun = CountedNoun.result.form(for: results)
-
+        
         let recent = selectedHistoryCount
         guard recent > 0 else { return "Edit \(results) \(resultNoun)" }
         let recentNoun = CountedNoun.recentEntry.form(for: recent)
         return "Edit \(recent) \(recentNoun) and \(results) \(resultNoun)"
     }
-
+    
     var selectedBookmarksCount: Int {
         favoriteFoods.filter { selectedItems.contains($0.searchFoodId) }.count
     }
-
+    
     var selectedHistoryCount: Int {
         historyFoods.filter { selectedItems.contains($0.searchFoodId) }.count
     }
-
+    
     private var selectedResultsFoods: [Food] {
         guard !debouncedQuery.isEmpty, !selectedItems.isEmpty else {
             return []
         }
-
+        
         return filteredResults.filter {
             selectedItems.contains($0.searchFoodId)
         }
     }
-
+    
     // MARK: - Pagination
     enum PageDirection {
         case next
         case previous
     }
-
+    
     var showPagination: Bool {
         !query.isEmpty &&
         (canLoadPage(direction: .next) || canLoadPage(direction: .previous))
     }
-
+    
     func canLoadPage(direction: PageDirection) -> Bool {
         switch direction {
         case .next: hasNextPage
         case .previous: currentPage > 0
         }
     }
-
+    
     func loadPage(direction: PageDirection) {
         guard !query.isEmpty, query == debouncedQuery, !isLoading,
               canLoadPage(direction: direction) else { return }
-
+        
         let page: Int
         switch direction {
         case .next: page = currentPage + 1
@@ -1627,7 +1635,7 @@ final class SearchViewModel {
         }
         performSearch(query, page: page)
     }
-
+    
     // MARK: - Search Results
     enum SearchContentState: Equatable {
         case loading
@@ -1638,12 +1646,12 @@ final class SearchViewModel {
         case emptyRecent
         case results
     }
-
+    
     var contentState: SearchContentState {
         if isLoading {
             return .loading
         }
-
+        
         if isAddingLoading {
             return .adding
         }
@@ -1654,8 +1662,8 @@ final class SearchViewModel {
         
         if !debouncedQuery.isEmpty {
             let hasResults = !foods.isEmpty ||
-                !filteredBookmarks.isEmpty || !filteredHistory.isEmpty ||
-                showPagination
+            !filteredBookmarks.isEmpty || !filteredHistory.isEmpty ||
+            showPagination
             return hasResults ? .results : .error(.results)
         }
         
@@ -1672,7 +1680,7 @@ final class SearchViewModel {
             return .results
         }
     }
-
+    
     var shouldShowHistorySection: Bool {
         (
             selectedSegment == .recent ||
@@ -1681,7 +1689,7 @@ final class SearchViewModel {
         )
         && !filteredHistory.isEmpty
     }
-
+    
     var shouldShowBookmarksSection: Bool {
         (
             selectedSegment == .bookmarks ||
@@ -1690,21 +1698,21 @@ final class SearchViewModel {
         )
         && !filteredBookmarks.isEmpty
     }
-
+    
     var isResultsDisabled: Bool {
         showRemoveBookmarksAlert ||
         showDeleteHistoryDialog ||
         showAddErrorAlert
     }
-
+    
     var filteredBookmarks: [Food] {
         filteredByQuery(favoriteFoods)
     }
-
+    
     var filteredHistory: [Food] {
         filteredByQuery(historyFoods)
     }
-
+    
     var filteredResults: [Food] {
         let historyIds = Set(historyFoods.map { $0.searchFoodId })
         let loggedIds = loggedSearchResultIds[selectedMealType] ?? []
@@ -1714,25 +1722,27 @@ final class SearchViewModel {
             !loggedIds.contains(food.searchFoodId)
         }
     }
-
+    
     private func filteredByQuery(_ list: [Food]) -> [Food] {
         guard !debouncedQuery.isEmpty else { return list }
         let lowercased = debouncedQuery.lowercased()
+        let matchedIds = matchedSearchFoodIds
         return list.filter {
+            matchedIds.contains($0.id) ||
             $0.searchFoodName.lowercased().contains(lowercased)
         }
     }
-
+    
     // MARK: - Food Added Alert
     func triggerFoodAlert(delay: Bool) {
         foodAlertTask?.cancel()
         withAnimation(.snappy(duration: 0.3)) {
             isFoodAddedAlertVisible = !delay
         }
-
+        
         foodAlertTask = Task { @MainActor [weak self] in
             guard let self, !Task.isCancelled else { return }
-
+            
             do {
                 if delay {
                     try await Task.sleep(for: .seconds(0.3))
@@ -1741,7 +1751,7 @@ final class SearchViewModel {
                         self.isFoodAddedAlertVisible = true
                     }
                 }
-
+                
                 try await Task.sleep(for: .seconds(1.5))
                 try Task.checkCancellation()
                 withAnimation(.snappy(duration: 0.3)) {
@@ -1752,12 +1762,12 @@ final class SearchViewModel {
             }
         }
     }
-
+    
     // MARK: - Add Error
     private func showAddMealItemsError(_ error: Error) async {
         await MainActor.run {
             guard !Task.isCancelled else { return }
-
+            
             isAddingLoading = false
             isSingleAddingLoading = false
             historyFoods = visibleHistory(for: selectedMealType)
@@ -1765,11 +1775,11 @@ final class SearchViewModel {
             showAddErrorAlert = true
         }
     }
-
+    
     var addErrorTitle: String {
         addError?.alertTitle ?? AppError.genericAlertTitle
     }
-
+    
     var addErrorMessage: String {
         addError?.message ?? ""
     }

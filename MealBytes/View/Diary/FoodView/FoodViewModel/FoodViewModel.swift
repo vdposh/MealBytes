@@ -205,13 +205,13 @@ final class FoodViewModel {
             ? originalCreatedAt
             : Date()
         )
-
+        
         mainViewModel.updateMealItemMainView(
             updatedMealItem,
             from: originalMealType,
             on: originalDate
         )
-
+        
         Task {
             do {
                 try await firestore.updateMealItemFirestore(updatedMealItem)
@@ -369,7 +369,7 @@ final class FoodViewModel {
     var canAddFood: Bool {
         selectedServing != nil && isAmountValid
     }
-
+    
     private var isAmountValid: Bool {
         let normalized = amount.trimmedLeadingZeros
         return normalized.isValidNumericInput()

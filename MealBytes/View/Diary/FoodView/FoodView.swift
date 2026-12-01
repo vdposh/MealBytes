@@ -11,7 +11,7 @@ struct FoodView: View {
     @State private var mealType: MealType
     @FocusState private var amountFocused: Bool?
     @Environment(\.dismiss) private var dismiss
-
+    
     @State private var foodViewModel: FoodViewModel
     
     init(

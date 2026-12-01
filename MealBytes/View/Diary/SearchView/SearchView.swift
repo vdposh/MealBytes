@@ -163,7 +163,7 @@ struct SearchView: View {
     private var overFlowMenu: some ToolbarContent {
         let hasSelectedBookmarks = searchViewModel.selectedBookmarksCount > 0
         let foodsToBookmark = searchViewModel.selectedFoodsToBookmark
-
+        
         if hasSelectedBookmarks || !foodsToBookmark.isEmpty {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
@@ -180,7 +180,7 @@ struct SearchView: View {
                             )
                         }
                     }
-
+                    
                     if !foodsToBookmark.isEmpty {
                         Section {
                             bookmarkButton(for: foodsToBookmark)
@@ -301,12 +301,12 @@ struct SearchView: View {
         } label: {
             Label("Meal Type", systemImage: "fork.knife")
         }
-
+        
         Button {
             let ids = searchViewModel.selectedItems
-
+            
             exitEditMode()
-
+            
             Task {
                 await searchViewModel.removeSelectedBookmarks(ids: ids)
             }
@@ -314,11 +314,11 @@ struct SearchView: View {
             Label("Unbookmark", systemImage: "bookmark.slash")
         }
     }
-
+    
     private func bookmarkButton(for foods: [Food]) -> some View {
         Button {
             exitEditMode()
-
+            
             Task {
                 await searchViewModel.addBookmarks(for: foods)
             }
