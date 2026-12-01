@@ -8,7 +8,7 @@
 import Foundation
 
 protocol FatSecretManagerProtocol {
-    func fetchFoods(query: String, page: Int) async throws -> [Food]
+    func fetchFoods(query: String, page: Int) async throws -> FoodResponse
     func fetchFoodDetails(foodId: Int) async throws -> FoodDetail
 }
 
@@ -87,17 +87,11 @@ final class FatSecretManager: FatSecretManagerProtocol {
         }
     }
     
-    func fetchFoods(query: String, page: Int) async throws -> [Food] {
-        let response: FoodResponse = try await performRequest(
+    func fetchFoods(query: String, page: Int) async throws -> FoodResponse {
+        try await performRequest(
             .searchFoods(query: query, page: page),
             responseType: FoodResponse.self
         )
-        
-        guard !response.foods.isEmpty else {
-            throw AppError.results
-        }
-        
-        return response.foods
     }
     
     func fetchFoodDetails(foodId: Int) async throws -> FoodDetail {

@@ -73,9 +73,11 @@ final class SearchViewModel {
     @ObservationIgnored private var historyByType: [MealType: [Food]] = [:]
     @ObservationIgnored private let maxHistoryCount = 12
     
-    @ObservationIgnored private var maxResultsPerPage: Int = 20
-    @ObservationIgnored private var currentPage: Int = 0
-    @ObservationIgnored private var isLastPage = false
+    private var loggedSearchResultIds: [MealType: Set<Food.ID>] = [:]
+    private var currentPage = 0
+    private var hasNextPage = false
+    
+    @ObservationIgnored private var requestedPage = 0
     
     @ObservationIgnored private let fatSecretManager:
     FatSecretManagerProtocol = FatSecretManager()
@@ -106,71 +108,55 @@ final class SearchViewModel {
         )
     }
 
-    func performSearch(_ query: String) {
+    func performSearch(_ query: String, page: Int? = nil) {
         if query.isEmpty {
-            foods = favoriteFoods
-            appError = nil
-            isLoading = false
+            resetSearch()
             return
         }
-        
+        guard query == debouncedQuery else { return }
+
         currentSearchTask?.cancel()
-        
+
+        let page = page ?? requestedPage
+        requestedPage = page
         isLoading = true
         let searchQuery = query
         
         currentSearchTask = Task {
             do {
-                let foods = try await fatSecretManager.fetchFoods(
+                let response = try await fatSecretManager.fetchFoods(
                     query: searchQuery,
-                    page: currentPage
+                    page: page
                 )
-                
-                guard !Task.isCancelled, self.query == searchQuery else {
-                    return
-                }
-                
+
                 await MainActor.run {
-                    guard !Task.isCancelled, self.query == searchQuery else {
+                    guard !Task.isCancelled, debouncedQuery == searchQuery else {
                         return
                     }
-                    
-                    self.foods = foods
-                    self.appError = nil
-                    self.isLoading = false
-                    self.isLastPage = foods.count < self.maxResultsPerPage
-                }
-            } catch AppError.results {
-                guard !Task.isCancelled, self.query == searchQuery else {
-                    return
-                }
-                
-                await MainActor.run {
-                    guard !Task.isCancelled, self.query == searchQuery else {
-                        return
-                    }
-                    
-                    if self.currentPage > 0 {
-                        self.appError = nil
-                        self.isLastPage = true
+
+                    appError = nil
+                    isLoading = false
+
+                    if response.foods.isEmpty && page > currentPage {
+                        requestedPage = currentPage
+                        hasNextPage = false
+                        if filteredResults.isEmpty {
+                            loadPage(direction: .previous)
+                        }
                     } else {
-                        self.appError = .results
+                        currentPage = page
+                        foods = response.foods
+                        hasNextPage = response.hasNextPage(after: page)
                     }
-                    self.isLoading = false
                 }
             } catch {
-                guard !Task.isCancelled, self.query == searchQuery else {
-                    return
-                }
-                
                 await MainActor.run {
-                    switch error {
-                    case let appError as AppError:
-                        self.appError = appError
-                    default: self.appError = .networkRefresh
+                    guard !Task.isCancelled, debouncedQuery == searchQuery else {
+                        return
                     }
-                    
-                    self.isLoading = false
+
+                    appError = error as? AppError ?? .networkRefresh
+                    isLoading = false
                 }
             }
         }
@@ -183,9 +169,7 @@ final class SearchViewModel {
         }
         
         if debouncedQuery.isEmpty {
-            debouncedQuery = query
-            currentPage = 0
-            performSearch(query)
+            startSearch(for: query)
             return
         }
         
@@ -195,17 +179,28 @@ final class SearchViewModel {
             guard !Task.isCancelled, let self,
                   !self.query.isEmpty,
                   self.debouncedQuery != self.query else { return }
-            self.debouncedQuery = self.query
-            self.currentPage = 0
-            self.performSearch(self.query)
+            self.startSearch(for: self.query)
         }
     }
 
+    private func startSearch(for query: String) {
+        debouncedQuery = query
+        currentPage = 0
+        hasNextPage = false
+        foods = []
+        loggedSearchResultIds.removeAll()
+        performSearch(query, page: 0)
+    }
+
     private func resetSearch() {
+        currentSearchTask?.cancel()
+        currentSearchTask = nil
         debounceSearchTask?.cancel()
         debounceSearchTask = nil
         currentPage = 0
-        isLastPage = false
+        requestedPage = 0
+        hasNextPage = false
+        loggedSearchResultIds.removeAll()
         foods = favoriteFoods
         appError = nil
         isLoading = false
@@ -261,10 +256,10 @@ final class SearchViewModel {
             
             self.historyFoods = self.visibleHistory(for: mealType)
             self.selectedMealType = mealType
-            self.isLoading = false
 
             if self.query.isEmpty {
                 self.foods = self.favoriteFoods
+                self.isLoading = false
             }
         }
         
@@ -1076,7 +1071,7 @@ final class SearchViewModel {
         }
         let recentIds = Set(recent.map { $0.searchFoodId })
 
-        let results = foods.filter {
+        let results = filteredResults.filter {
             ids.contains($0.searchFoodId) &&
             !bookmarkedIds.contains($0.searchFoodId) &&
             !recentIds.contains($0.searchFoodId)
@@ -1096,7 +1091,6 @@ final class SearchViewModel {
         }
     }
 
-    @MainActor
     func addHistoryOptimisticForAdd(for foods: [Food]) {
         guard !foods.isEmpty else { return }
 
@@ -1104,10 +1098,6 @@ final class SearchViewModel {
         withAnimation {
             historyFoods = previewHistory.filter {
                 !bookmarkedFoods.contains($0.id)
-            }
-            let resultIds = Set(foods.map(\.id)).subtracting(bookmarkedFoods)
-            if !query.isEmpty && !resultIds.isEmpty {
-                self.foods.removeAll { resultIds.contains($0.id) }
             }
         }
     }
@@ -1120,28 +1110,51 @@ final class SearchViewModel {
     ) {
         addMealItemsTask?.cancel()
 
+        let mealType = selectedMealType
+        let searchQuery = debouncedQuery
+        let searchPage = currentPage
+        let resultIds = singleAdd && !searchQuery.isEmpty
+        ? Set(filteredResults.map(\.id)).intersection(foods.map(\.id))
+        : []
+
         if singleAdd {
+            addHistoryOptimisticForAdd(for: foods)
             foodAlertTask?.cancel()
             isSingleAddingLoading = true
             isFoodAddedAlertVisible = false
         }
 
-        let mealType = selectedMealType
         addMealItemsTask = Task {
-            let success = await addMealItemsBatch(
+            guard let loggedIds = await addMealItemsBatch(
                 for: foods,
                 to: mealType,
                 on: date,
                 singleAdd: singleAdd
-            )
-            guard success else { return }
+            ) else { return }
 
             await MainActor.run {
                 guard !Task.isCancelled else { return }
 
                 if singleAdd {
-                    withAnimation(.snappy(duration: 0.3)) {
+                    withAnimation {
                         isSingleAddingLoading = false
+                    }
+
+                    let loggedResultIds = resultIds.intersection(loggedIds)
+                    if !loggedResultIds.isEmpty,
+                       debouncedQuery == searchQuery {
+                        loggedSearchResultIds[mealType, default: []]
+                            .formUnion(loggedResultIds)
+
+                        if selectedMealType == mealType,
+                           currentPage == searchPage,
+                           filteredResults.isEmpty {
+                            loadPage(
+                                direction: canLoadPage(direction: .next)
+                                ? .next
+                                : .previous
+                            )
+                        }
                     }
                 }
 
@@ -1166,8 +1179,8 @@ final class SearchViewModel {
         to mealType: MealType,
         on date: Date,
         singleAdd: Bool
-    ) async -> Bool {
-        guard !foods.isEmpty, !Task.isCancelled else { return false }
+    ) async -> Set<Food.ID>? {
+        guard !foods.isEmpty, !Task.isCancelled else { return nil }
         
         var itemsToSave: [MealItem] = []
         var metadataToSave: [FoodMetadata] = []
@@ -1234,7 +1247,7 @@ final class SearchViewModel {
                 )
             } catch {
                 await showAddMealItemsError(error)
-                return false
+                return nil
             }
         }
         
@@ -1256,8 +1269,10 @@ final class SearchViewModel {
 
             return true
         }
-        guard shouldSave else { return false }
+        guard shouldSave else { return nil }
 
+        let loggedIds = Set(finalItems.map(\.foodId))
+        let loggedFoods = foods.filter { loggedIds.contains($0.id) }
         do {
             try await firestore.addMealItemsFirestoreBatch(finalItems)
             
@@ -1274,8 +1289,6 @@ final class SearchViewModel {
                 }
             }
             
-            let loggedIds = Set(finalItems.map(\.foodId))
-            let loggedFoods = foods.filter { loggedIds.contains($0.id) }
             let (history, evictedIds) = await MainActor.run {
                 updateHistory(adding: loggedFoods, for: mealType)
             }
@@ -1288,7 +1301,7 @@ final class SearchViewModel {
             )
         } catch {
             await showAddMealItemsError(error)
-            return false
+            return nil
         }
 
         if singleAdd, let item = finalItems.last {
@@ -1298,7 +1311,7 @@ final class SearchViewModel {
             }
         }
 
-        return true
+        return loggedIds
     }
 
     // MARK: - Batch Helpers
@@ -1592,27 +1605,27 @@ final class SearchViewModel {
     }
 
     var showPagination: Bool {
-        return !query.isEmpty && contentState == .results
+        !query.isEmpty &&
+        (canLoadPage(direction: .next) || canLoadPage(direction: .previous))
     }
 
     func canLoadPage(direction: PageDirection) -> Bool {
         switch direction {
-        case .next: !isLastPage && foods.count == maxResultsPerPage
+        case .next: hasNextPage
         case .previous: currentPage > 0
         }
     }
 
     func loadPage(direction: PageDirection) {
-        isLoading = true
-        
+        guard !query.isEmpty, query == debouncedQuery, !isLoading,
+              canLoadPage(direction: direction) else { return }
+
+        let page: Int
         switch direction {
-        case .next: currentPage += 1
-        case .previous:
-            if currentPage > 0 {
-                currentPage -= 1
-            }
+        case .next: page = currentPage + 1
+        case .previous: page = currentPage - 1
         }
-        performSearch(query)
+        performSearch(query, page: page)
     }
 
     // MARK: - Search Results
@@ -1640,7 +1653,10 @@ final class SearchViewModel {
         }
         
         if !debouncedQuery.isEmpty {
-            return foods.isEmpty ? .error(.results) : .results
+            let hasResults = !foods.isEmpty ||
+                !filteredBookmarks.isEmpty || !filteredHistory.isEmpty ||
+                showPagination
+            return hasResults ? .results : .error(.results)
         }
         
         if favoriteFoods.isEmpty && historyFoods.isEmpty {
@@ -1691,9 +1707,11 @@ final class SearchViewModel {
 
     var filteredResults: [Food] {
         let historyIds = Set(historyFoods.map { $0.searchFoodId })
+        let loggedIds = loggedSearchResultIds[selectedMealType] ?? []
         return foods.filter { food in
             !isBookmarkedSearchView(food) &&
-            !historyIds.contains(food.searchFoodId)
+            !historyIds.contains(food.searchFoodId) &&
+            !loggedIds.contains(food.searchFoodId)
         }
     }
 

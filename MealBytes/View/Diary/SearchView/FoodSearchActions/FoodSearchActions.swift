@@ -52,8 +52,6 @@ struct FoodSearchActions: View {
             ? .destructive
             : nil
         ) {
-            searchViewModel.addHistoryOptimisticForAdd(for: [food])
-            
             searchViewModel.startAddMealItems(
                 for: [food],
                 on: searchViewModel.mainViewModel.date,
