@@ -20,13 +20,13 @@ struct FoodResponse: Decodable {
                 keyedBy: FoodsKeys.self,
                 forKey: .foods
             )
-
+        
         func decodeInt(forKey key: FoodsKeys) -> Int? {
             (try? foodsContainer.decode(Int.self, forKey: key))
             ?? (try? foodsContainer.decode(String.self, forKey: key))
                 .flatMap(Int.init)
         }
-
+        
         if let pageSize = decodeInt(forKey: .maxResults), pageSize > 0 {
             maxResults = pageSize
         } else {
@@ -50,7 +50,7 @@ struct FoodResponse: Decodable {
             self.foods = []
         }
     }
-
+    
     func hasNextPage(after page: Int) -> Bool {
         guard let totalResults else { return foods.count >= maxResults }
         return totalResults > 0 && page < (totalResults - 1) / maxResults

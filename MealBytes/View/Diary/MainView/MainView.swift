@@ -10,7 +10,7 @@ import SwiftUI
 struct MainView: View {
     @State private var editModeState: EditMode = .inactive
     @Bindable var mainViewModel: MainViewModel
-
+    
     var body: some View {
         mainViewContentBody
             .navigationTitle(mainViewModel.navigationTitle)
@@ -50,7 +50,7 @@ struct MainView: View {
                 await mainViewModel.activateEditMode(using: $editModeState)
             }
     }
-
+    
     private var mainViewContentBody: some View {
         List(selection: mainViewModel.selectedItemsBinding) {
             goalsSection
@@ -79,7 +79,7 @@ struct MainView: View {
         }
         .sheet(item: $mainViewModel.selectedFoodItem) { mealItem in
             let editingValues = mainViewModel.foodEditingValues(for: mealItem)
-
+            
             NavigationStack {
                 FoodView(
                     mealType: mealItem.mealType,
@@ -116,14 +116,14 @@ struct MainView: View {
             )
         }
     }
-
+    
     @ViewBuilder
     private var goalsSection: some View {
         if mainViewModel.displayGoals && !editModeState.isEditing {
             GoalsSection(mainViewModel: mainViewModel)
         }
     }
-
+    
     private var mealSection: some View {
         ForEach(
             mainViewModel.visibleMealTypes(isEditing: editModeState.isEditing),
@@ -135,7 +135,7 @@ struct MainView: View {
             )
         }
     }
-
+    
     @ViewBuilder
     private var nutrientTotalsButtonView: some View {
         if !editModeState.isEditing {
@@ -162,7 +162,7 @@ struct MainView: View {
             .listRowSeparator(.hidden)
         }
     }
-
+    
     // MARK: - Toolbar
     @ToolbarContentBuilder
     private var mainViewToolbar: some ToolbarContent {
@@ -177,7 +177,7 @@ struct MainView: View {
             viewingOverflowMenu
         }
     }
-
+    
     // MARK: - Viewing Buttons
     @ToolbarContentBuilder
     private var todayButton: some ToolbarContent {
@@ -190,11 +190,11 @@ struct MainView: View {
             }
         }
     }
-
+    
     @ToolbarContentBuilder
     private var calendarButton: some ToolbarContent {
         ToolbarSpacer(.fixed, placement: .topBarTrailing)
-
+        
         ToolbarItem(placement: .topBarTrailing) {
             Button {
                 mainViewModel.showDatePicker.toggle()
@@ -206,7 +206,7 @@ struct MainView: View {
             }
         }
     }
-
+    
     @ToolbarContentBuilder
     private var viewingOverflowMenu: some ToolbarContent {
         if mainViewModel.hasMealItems {
@@ -217,9 +217,9 @@ struct MainView: View {
                 ) {
                     mainViewModel.requestEditMode()
                 }
-
+                
                 Divider()
-
+                
                 Button(
                     mainViewModel.clearDayAlertTitle,
                     systemImage: "trash",
@@ -240,7 +240,7 @@ struct MainView: View {
             }
         }
     }
-
+    
     @ToolbarContentBuilder
     private var editOverflowMenu: some ToolbarContent {
         if mainViewModel.hasSelectedItems {
@@ -248,7 +248,7 @@ struct MainView: View {
                 Button("Date", systemImage: "calendar") {
                     mainViewModel.prepareDateMoveForSelectedItems()
                 }
-
+                
                 Menu {
                     Picker(
                         "Move to...",
@@ -266,7 +266,7 @@ struct MainView: View {
             }
         }
     }
-
+    
     @ToolbarContentBuilder
     private var selectAllButton: some ToolbarContent {
         if mainViewModel.isAllSelected {
@@ -284,10 +284,10 @@ struct MainView: View {
                 .fontWeight(.medium)
             }
         }
-
+        
         ToolbarSpacer(.flexible, placement: .bottomBar)
     }
-
+    
     @ToolbarContentBuilder
     private var deleteItemsButton: some ToolbarContent {
         ToolbarItem(placement: .bottomBar) {
@@ -314,12 +314,12 @@ struct MainView: View {
             }
         }
     }
-
+    
     // MARK: - UI Helper
     private var editModeBinding: Binding<EditMode> {
         mainViewModel.editModeBinding(for: $editModeState)
     }
-
+    
     private func exitEditMode() {
         withAnimation {
             editModeBinding.wrappedValue = .inactive

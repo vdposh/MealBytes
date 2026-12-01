@@ -10,7 +10,7 @@ import SwiftUI
 struct SelectionRow: View {
     @Environment(\.dismiss) private var dismiss
     @State private var selectionAtAppearance: Bool?
-
+    
     let title: String
     var icon: String? = nil
     var description: String? = nil

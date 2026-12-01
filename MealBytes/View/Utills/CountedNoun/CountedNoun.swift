@@ -15,7 +15,7 @@ enum CountedNoun {
     case entry
     case serving
     case gram
-
+    
     var forms: (singular: String, plural: String) {
         switch self {
         case .bookmark: ("Bookmark", "Bookmarks")
@@ -27,7 +27,7 @@ enum CountedNoun {
         case .gram: ("gram", "grams")
         }
     }
-
+    
     func form(for count: some Numeric) -> String {
         count == 1 ? forms.singular : forms.plural
     }

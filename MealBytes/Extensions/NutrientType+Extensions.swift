@@ -45,7 +45,7 @@ extension NutrientType {
         default: nil
         }
     }
-
+    
     var macroGoalType: NutrientType? {
         switch self {
         case .fat, .carbohydrate, .protein: self

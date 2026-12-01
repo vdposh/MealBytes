@@ -9,23 +9,23 @@ import SwiftUI
 
 struct MealHeaderView: View {
     @Bindable var mainViewModel: MainViewModel
-
+    
     let mealType: MealType
     let title: String
     let calories: Double
     let fat: Double
     let protein: Double
     let carbohydrate: Double
-
+    
     private let formatter = FoodListFormatter()
-
+    
     private var formattedFoodList: String {
         let items = mainViewModel.filteredItems(for: mealType)
         let uniqueFoodNames = items.map { $0.foodName }.uniqueOrdered()
-
+        
         return formatter.format(foodNames: uniqueFoodNames)
     }
-
+    
     var body: some View {
         Section {
             if !mainViewModel.isEditingActive {
@@ -51,13 +51,13 @@ struct MealHeaderView: View {
             Text(mainViewModel.clearMealTypeAlertMessage)
         }
     }
-
+    
     // MARK: - Add Food
     @ViewBuilder
     private var addFood: some View {
         let isExpanded = mainViewModel.isExpanded(for: mealType)
         let hasItems = mainViewModel.hasItems(for: mealType)
-
+        
         Button {
             if isExpanded {
                 mainViewModel.navigateToSearch(for: mealType)
@@ -75,7 +75,7 @@ struct MealHeaderView: View {
         }
         .listRowInsets(.trailing, 0)
     }
-
+    
     private var addText: some View {
         Text("Log Food")
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -111,13 +111,13 @@ struct MealHeaderView: View {
                 }
             }
     }
-
+    
     private var collapsedContent: some View {
         VStack(alignment: .leading) {
             Text(mainViewModel.entryCountText(for: mealType))
                 .fontWeight(.semibold)
                 .foregroundStyle(Color.primary)
-
+            
             Text(formattedFoodList)
                 .foregroundStyle(Color.secondary)
         }
@@ -125,19 +125,19 @@ struct MealHeaderView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.trailing)
     }
-
+    
     // MARK: - Food Items
     @ViewBuilder
     private var foodItemsList: some View {
         if mainViewModel.isExpanded(for: mealType) {
             let items = mainViewModel.filteredItems(for: mealType)
-
+            
             ForEach(items, id: \.id) { item in
                 foodRow(for: item)
             }
         }
     }
-
+    
     @ViewBuilder
     private func foodRow(for item: MealItem) -> some View {
         let deleteItem = {
@@ -147,7 +147,7 @@ struct MealHeaderView: View {
                 on: nil
             )
         }
-
+        
         FoodItemRow(
             mealItem: item,
             mealType: mealType,
@@ -164,12 +164,12 @@ struct MealHeaderView: View {
                 .labelStyle(.titleAndIcon)
         }
     }
-
+    
     // MARK: - Header
     @ViewBuilder
     private var headerContent: some View {
         let hasItems = mainViewModel.hasItems(for: mealType)
-
+        
         if !mainViewModel.isEditingActive || hasItems {
             HeaderButtonView(
                 title: title,

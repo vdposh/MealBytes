@@ -22,7 +22,7 @@ enum AppError: Error, Identifiable, LocalizedError, Equatable {
     case disconnected
     
     static let genericAlertTitle = "Error"
-
+    
     var alertTitle: String {
         switch self {
         case .network, .networkRefresh: "Network Error"
@@ -30,7 +30,7 @@ enum AppError: Error, Identifiable, LocalizedError, Equatable {
         default: Self.genericAlertTitle
         }
     }
-
+    
     var message: String {
         switch self {
         case .network, .networkRefresh:
@@ -52,7 +52,7 @@ enum AppError: Error, Identifiable, LocalizedError, Equatable {
             "Account disconnected. Log out and log back in to restore data sync."
         }
     }
-
+    
     var errorDescription: String? {
         message
     }

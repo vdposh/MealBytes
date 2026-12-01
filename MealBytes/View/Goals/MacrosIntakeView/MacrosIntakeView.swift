@@ -17,7 +17,7 @@ struct MacrosIntakeView: View {
                 handleFocusLoss(focus)
             }
     }
-
+    
     private var macrosIntakeViewContentBody: some View {
         Section(
             footer: Text("Enter macronutrients values to calculate calories.")

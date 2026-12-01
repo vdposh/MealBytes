@@ -77,12 +77,12 @@ final class ResetViewModel {
         }
         return .unknownError
     }
-
+    
     // MARK: - UI Helper
     var alertTitle: String {
         alertError?.alertTitle ?? "Done"
     }
-
+    
     var alertMessage: String {
         alertError?.message ?? "Password reset link sent to email."
     }

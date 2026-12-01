@@ -71,7 +71,7 @@ final class MacrosIntakeViewModel {
                 .error("loadMacrosIntake failed: \(error.localizedDescription)")
         }
     }
-
+    
     // MARK: - Save MacrosIntake Data
     var intakeData: MacrosIntake {
         MacrosIntake(
@@ -81,12 +81,12 @@ final class MacrosIntakeViewModel {
             protein: protein.trimmedLeadingZeros
         )
     }
-
+    
     func markIntakeSaved() {
         didSaveSuccessfully = true
         normalizeInputs()
     }
-
+    
     // MARK: - Clear MacrosIntake Data
     func clearMacrosIntake() {
         calories = ""
@@ -95,16 +95,16 @@ final class MacrosIntakeViewModel {
         protein = ""
         isValid = false
     }
-
+    
     func conditionallyClearMacrosIntake() {
         if !didSaveSuccessfully && !didLoadNonEmptyIntake {
             clearMacrosIntake()
         }
-
+        
         didSaveSuccessfully = false
         didLoadNonEmptyIntake = false
     }
-
+    
     // MARK: - Editing
     func currentSnapshot() -> MacrosIntakeSnapshot {
         MacrosIntakeSnapshot(
@@ -115,7 +115,7 @@ final class MacrosIntakeViewModel {
             isValid: isValid
         )
     }
-
+    
     func restore(from snapshot: MacrosIntakeSnapshot) {
         fat = snapshot.fat
         carbohydrate = snapshot.carbohydrate
@@ -123,7 +123,7 @@ final class MacrosIntakeViewModel {
         calories = snapshot.calories
         isValid = snapshot.isValid
     }
-
+    
     // MARK: - Calculation
     private func recalculate() {
         calculateCalories(
@@ -138,7 +138,7 @@ final class MacrosIntakeViewModel {
             protein: protein
         )
     }
-
+    
     private func validate(
         fat: String,
         carbohydrate: String,
@@ -148,7 +148,7 @@ final class MacrosIntakeViewModel {
         carbohydrate.isValidNumericInput() &&
         protein.isValidNumericInput()
     }
-
+    
     private func calculateCalories(
         fat: String,
         carbohydrate: String,
@@ -164,7 +164,7 @@ final class MacrosIntakeViewModel {
         ? totalCalories.asWhole()
         : "0"
     }
-
+    
     // MARK: - Keyboard
     func normalizeInputs() {
         calories = calories.trimmedLeadingZeros
@@ -172,7 +172,7 @@ final class MacrosIntakeViewModel {
         carbohydrate = carbohydrate.trimmedLeadingZeros
         protein = protein.trimmedLeadingZeros
     }
-
+    
     // MARK: - Focus
     func handleFocusChange(
         focus: MacronutrientsFocus,
@@ -200,12 +200,12 @@ final class MacrosIntakeViewModel {
             }
         }
     }
-
+    
     // MARK: - UI Helper
     var energyUnit: EnergyUnit {
         mainViewModel.energyUnit
     }
-
+    
     var displayCalories: String {
         let kcal = calories.doubleValue ?? 0
         let display = energyUnit.fromKcal(kcal: kcal)

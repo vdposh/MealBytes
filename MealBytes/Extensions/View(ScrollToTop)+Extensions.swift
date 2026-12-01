@@ -18,7 +18,7 @@ extension View {
                 .compactMap({ $0 as? UIWindowScene })
                 .first(where: { $0.activationState == .foregroundActive })?
                 .keyWindow?.rootViewController else { return }
-
+            
             let controller = inSheet ?
             root.presentedViewController ?? root
             : root

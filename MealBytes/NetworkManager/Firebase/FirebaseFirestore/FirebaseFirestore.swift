@@ -508,7 +508,7 @@ final class FirebaseFirestore: FirebaseFirestoreProtocol {
             .collection("Users")
             .document(uid)
             .collection("GoalsView")
-
+        
         if let personal {
             try batch.setData(
                 from: personal,
@@ -531,7 +531,7 @@ final class FirebaseFirestore: FirebaseFirestoreProtocol {
             from: current,
             forDocument: goals.document("CurrentIntake")
         )
-
+        
         try await batch.commit()
     }
     
@@ -596,17 +596,17 @@ final class FirebaseFirestore: FirebaseFirestoreProtocol {
             .document("EnergyUnit")
             .setData(["unit": unit])
     }
-
+    
     // MARK: - Percentage Mode
     func loadPercentageModeFirestore() async throws -> PercentageMode {
         let snapshot = try await percentageModeDocument().getDocument()
         guard let mode = snapshot.data()?["mode"] as? String else {
             return .dailyValue
         }
-
+        
         return PercentageMode(rawValue: mode) ?? .dailyValue
     }
-
+    
     func savePercentageModeFirestore(
         _ mode: PercentageMode,
         completion: @escaping (Error?) -> Void
@@ -622,10 +622,10 @@ final class FirebaseFirestore: FirebaseFirestoreProtocol {
             completion(error)
         }
     }
-
+    
     private func percentageModeDocument() throws -> DocumentReference {
         let uid = try currentUID
-
+        
         return firestore
             .collection("Users")
             .document(uid)

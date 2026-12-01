@@ -170,7 +170,7 @@ final class ProfileViewModel {
     var isLoggedIn: Bool {
         !(email ?? "").isEmpty
     }
-
+    
     var alertTitle: String {
         alertContent?.title ?? "Alert"
     }

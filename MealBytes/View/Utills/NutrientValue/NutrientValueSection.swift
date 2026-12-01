@@ -16,7 +16,7 @@ struct NutrientValueSection: View {
     var body: some View {
         let showsDailyValueNote = !isFoodView &&
         percentageMode.wrappedValue == .dailyValue
-
+        
         ForEach(
             Array(nutrients.enumerated()),
             id: \.element.id
@@ -114,7 +114,7 @@ struct NutrientValueSection: View {
         .padding(.leading, nutrient.type.leadingPadding)
         .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
     }
-
+    
     private func percentage(for nutrient: NutrientValue) -> String? {
         let target = switch percentageMode.wrappedValue {
         case .dailyValue: nutrient.type.dailyValue

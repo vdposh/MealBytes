@@ -69,27 +69,27 @@ final class GoalsViewModel {
             conditionallyClearGoalsView()
         }
     }
-
+    
     // MARK: - Save Goals Data
     func saveChanges() {
         guard pendingSavedIntakes == nil,
               let initialEditingSnapshot, isSelectedValid else { return }
         let snapshot = currentEditingSnapshot
         guard snapshot != initialEditingSnapshot else { return }
-
+        
         let personal = snapshot.personal != initialEditingSnapshot.personal
         ? personalIntakeViewModel.intakeData : nil
         let macros = snapshot.macros != initialEditingSnapshot.macros
         ? macrosIntakeViewModel.intakeData : nil
         let custom = snapshot.custom != initialEditingSnapshot.custom
         ? customIntakeViewModel.intakeData : nil
-
+        
         pendingSavedIntakes = (
             personal: personal != nil,
             macros: macros != nil,
             custom: custom != nil
         )
-
+        
         mainViewModel.saveGoalsMainView(
             source: snapshot.intakeSource.rawValue,
             personal: personal,
@@ -97,7 +97,7 @@ final class GoalsViewModel {
             custom: custom
         )
     }
-
+    
     // MARK: - Clear Goals Data
     func clearGoalsView() {
         pendingSavedIntakes = nil
@@ -106,26 +106,26 @@ final class GoalsViewModel {
         personalIntakeViewModel.clearPersonalIntake()
         customIntakeViewModel.clearCustomIntake()
     }
-
+    
     func conditionallyClearGoalsView() {
         macrosIntakeViewModel.conditionallyClearMacrosIntake()
         personalIntakeViewModel.conditionallyClearPersonalIntake()
         customIntakeViewModel.conditionallyClearCustomIntake()
     }
-
+    
     // MARK: - Editing
     func beginEditing() {
         guard initialEditingSnapshot == nil else { return }
         initialEditingSnapshot = currentEditingSnapshot
         hasUnsavedChanges = false
     }
-
+    
     func finishEditing() {
         guard let saved = pendingSavedIntakes else {
             discardUnsavedChanges()
             return
         }
-
+        
         pendingSavedIntakes = nil
         if saved.personal { personalIntakeViewModel.markIntakeSaved() }
         if saved.macros { macrosIntakeViewModel.markIntakeSaved() }
@@ -136,14 +136,14 @@ final class GoalsViewModel {
     func discardUnsavedChanges() {
         showIntakeSource = false
         guard let initialEditingSnapshot else { return }
-
+        
         personalIntakeViewModel.restore(from: initialEditingSnapshot.personal)
         macrosIntakeViewModel.restore(from: initialEditingSnapshot.macros)
         customIntakeViewModel.restore(from: initialEditingSnapshot.custom)
         selectedIntakeSource = initialEditingSnapshot.intakeSource
         clearEditingSnapshot()
     }
-
+    
     func refreshHasUnsavedChanges() {
         guard let initialEditingSnapshot else {
             hasUnsavedChanges = false
@@ -151,7 +151,7 @@ final class GoalsViewModel {
         }
         hasUnsavedChanges = currentEditingSnapshot != initialEditingSnapshot
     }
-
+    
     var currentEditingSnapshot: GoalsEditingSnapshot {
         GoalsEditingSnapshot(
             intakeSource: selectedIntakeSource,
@@ -160,7 +160,7 @@ final class GoalsViewModel {
             custom: customIntakeViewModel.currentSnapshot()
         )
     }
-
+    
     private func clearEditingSnapshot() {
         initialEditingSnapshot = nil
         hasUnsavedChanges = false
@@ -226,7 +226,7 @@ final class GoalsViewModel {
     func energyUnitChanged(to newUnit: EnergyUnit) {
         customIntakeViewModel.energyUnitChanged(to: newUnit)
     }
-
+    
     // MARK: - Keyboard
     func normalizeSelected() {
         switch selectedIntakeSource {
@@ -238,7 +238,7 @@ final class GoalsViewModel {
             customIntakeViewModel.normalizeInputs()
         }
     }
-
+    
     // MARK: - UI Helper
     var isSelectedValid: Bool {
         switch selectedIntakeSource {

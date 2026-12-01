@@ -73,7 +73,7 @@ final class LoginViewModel {
                 }
                 return
             }
-
+            
             do {
                 let (email, isLoggedIn) = try await firestore
                     .loadLoginDataFirestore()
@@ -104,21 +104,21 @@ final class LoginViewModel {
         isOffline: Bool = false
     ) {
         guard sessionError != .sessionExpired else { return }
-
+        
         guard firebaseAuth.currentUserExists() else {
             if self.isLoggedIn {
                 expireSession()
             }
             return
         }
-
+        
         self.email = email
         self.isLoggedIn = isLoggedIn
         if isOffline && isLoggedIn {
             sessionError = .offlineMode
         }
     }
-
+    
     // MARK: - Sign In
     func signIn() async {
         guard isLoginEnabled() else { return }
@@ -193,7 +193,7 @@ final class LoginViewModel {
         isLoggedIn = false
         sessionError = .sessionExpired
     }
-
+    
     func resetLoginState() {
         email = ""
         password = ""
@@ -234,12 +234,12 @@ final class LoginViewModel {
         
         return .unknownError
     }
-
+    
     // MARK: - UI Helper
     var signInAlertTitle: String {
         (signInError ?? .unknownError).alertTitle
     }
-
+    
     var signInAlertMessage: String {
         (signInError ?? .unknownError).message
     }

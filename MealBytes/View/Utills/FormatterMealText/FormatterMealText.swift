@@ -54,7 +54,7 @@ enum FormatterMealText {
         if measurement == resolvedUnit {
             return "\(formattedAmount) \(displayMeasurement)"
         }
-
+        
         let totalSize = servingSize * amountValue
         return "\(formattedAmount) \(displayMeasurement) (\(totalSize.asDecimal()) \(resolvedUnit))"
     }

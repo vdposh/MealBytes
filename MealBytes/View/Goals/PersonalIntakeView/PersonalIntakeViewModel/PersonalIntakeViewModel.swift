@@ -126,7 +126,7 @@ final class PersonalIntakeViewModel {
             )
         }
     }
-
+    
     // MARK: - Save PersonalIntake Data
     var intakeData: PersonalIntakeData {
         PersonalIntakeData(
@@ -144,11 +144,11 @@ final class PersonalIntakeViewModel {
             selectedDistribution: selectedDistribution.rawValue
         )
     }
-
+    
     func markIntakeSaved() {
         didSaveSuccessfully = true
     }
-
+    
     // MARK: - Clear PersonalIntake Data
     func clearPersonalIntake() {
         calculatedPersonalIntake = ""
@@ -163,16 +163,16 @@ final class PersonalIntakeViewModel {
         birthDate = nil
         isValid = false
     }
-
+    
     func conditionallyClearPersonalIntake() {
         if !didSaveSuccessfully && !didLoadNonEmptyPersonalIntake {
             clearPersonalIntake()
         }
-
+        
         didSaveSuccessfully = false
         didLoadNonEmptyPersonalIntake = false
     }
-
+    
     // MARK: - Editing
     func currentSnapshot() -> PersonalIntakeSnapshot {
         PersonalIntakeSnapshot(
@@ -189,7 +189,7 @@ final class PersonalIntakeViewModel {
             isValid: isValid
         )
     }
-
+    
     func restore(from snapshot: PersonalIntakeSnapshot) {
         weight = snapshot.weight
         height = snapshot.height
@@ -203,7 +203,7 @@ final class PersonalIntakeViewModel {
         calculatedPersonalIntake = snapshot.calculatedIntake
         isValid = snapshot.isValid
     }
-
+    
     // MARK: - Calculation
     private func recalculate() {
         let computedAge: String = {
@@ -239,7 +239,7 @@ final class PersonalIntakeViewModel {
             weightGoal: selectedWeightGoal
         )
     }
-
+    
     private func validate(
         age: String,
         weight: String,
@@ -252,7 +252,7 @@ final class PersonalIntakeViewModel {
         height.isValidNumericInput() &&
         activity != .notSelected
     }
-
+    
     private func recalculatePersonalIntake(
         age: String,
         weight: String,
@@ -314,7 +314,7 @@ final class PersonalIntakeViewModel {
         
         calculatedPersonalIntake = max(1, adjustedCalories).asWhole()
     }
-
+    
     private var age: String {
         guard let birthDate else { return "" }
         let years = Calendar.current.dateComponents(
@@ -324,13 +324,13 @@ final class PersonalIntakeViewModel {
         ).year ?? 0
         return String(max(0, years))
     }
-
+    
     var proteinPercentage: Double { selectedDistribution.protein }
-
+    
     var fatPercentage: Double { selectedDistribution.fat }
-
+    
     var carbsPercentage: Double { selectedDistribution.carbs }
-
+    
     var macroNutrients: (protein: Double, fat: Double, carbs: Double)? {
         guard let calories = calculatedPersonalIntake.doubleValue,
               calories > 0 else {
@@ -343,14 +343,14 @@ final class PersonalIntakeViewModel {
         
         return (proteinGrams, fatGrams, carbsGrams)
     }
-
+    
     // MARK: - Section Expansion
     func collapseAllSections() {
         isExpandedAge = false
         isExpandedWeight = false
         isExpandedHeight = false
     }
-
+    
     func toggleSection(_ section: PersonalSection) {
         let willExpand = !isSectionExpanded(section)
         
@@ -362,7 +362,7 @@ final class PersonalIntakeViewModel {
             setSection(section, expanded: true)
         }
     }
-
+    
     private func isSectionExpanded(_ section: PersonalSection) -> Bool {
         switch section {
         case .age: return isExpandedAge
@@ -370,7 +370,7 @@ final class PersonalIntakeViewModel {
         case .height: return isExpandedHeight
         }
     }
-
+    
     private func setSection(_ section: PersonalSection, expanded: Bool) {
         switch section {
         case .age: isExpandedAge = expanded
@@ -378,28 +378,28 @@ final class PersonalIntakeViewModel {
         case .height: isExpandedHeight = expanded
         }
     }
-
+    
     enum PersonalSection {
         case age, weight, height
     }
-
+    
     // MARK: - UI Helper
     var formattedBirthDate: String {
         guard let birthDate else { return "" }
         return birthDate.formatted(date: .long, time: .omitted)
     }
-
+    
     func birthDateBinding(defaultDate: Date) -> Binding<Date> {
         Binding(
             get: { self.birthDate ?? defaultDate },
             set: { self.birthDate = $0 }
         )
     }
-
+    
     var macroValues: [NutrientType: String] {
         let caloriesKcal = calculatedPersonalIntake.doubleValue ?? 0
         let caloriesDisplay = energyUnit.fromKcal(kcal: caloriesKcal)
-
+        
         return [
             .calories: caloriesDisplay.asWhole(),
             .fat: (macroNutrients?.fat ?? 0).asWhole(),
@@ -407,16 +407,16 @@ final class PersonalIntakeViewModel {
             .protein: (macroNutrients?.protein ?? 0).asWhole()
         ]
     }
-
+    
     var energyUnit: EnergyUnit {
         mainViewModel.energyUnit
     }
-
+    
     var weightText: String {
         guard let value = weight.doubleValue, value > 0 else { return "" }
         return "\(weight) \(selectedWeightUnit.rawValue)"
     }
-
+    
     var heightText: String {
         guard let value = height.doubleValue, value > 0 else { return "" }
         return "\(height) \(selectedHeightUnit.rawValue)"

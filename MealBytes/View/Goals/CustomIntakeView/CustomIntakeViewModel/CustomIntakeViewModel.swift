@@ -69,7 +69,7 @@ final class CustomIntakeViewModel {
                 .error("loadCustomIntake failed: \(error.localizedDescription)")
         }
     }
-
+    
     // MARK: - Save CustomIntake Data
     var intakeData: CustomIntake {
         CustomIntake(
@@ -79,12 +79,12 @@ final class CustomIntakeViewModel {
             protein: protein.trimmedLeadingZeros
         )
     }
-
+    
     func markIntakeSaved() {
         didSaveSuccessfully = true
         normalizeInputs()
     }
-
+    
     // MARK: - Clear CustomIntake Data
     func clearCustomIntake() {
         calories = ""
@@ -92,16 +92,16 @@ final class CustomIntakeViewModel {
         fat = ""
         carbohydrate = ""
     }
-
+    
     func conditionallyClearCustomIntake() {
         if !didSaveSuccessfully && !didLoadNonEmptyCustomIntake {
             clearCustomIntake()
         }
-
+        
         didSaveSuccessfully = false
         didLoadNonEmptyCustomIntake = false
     }
-
+    
     // MARK: - Editing
     func currentSnapshot() -> CustomIntakeSnapshot {
         CustomIntakeSnapshot(
@@ -112,7 +112,7 @@ final class CustomIntakeViewModel {
             energyUnit: lastEnergyUnit
         )
     }
-
+    
     func restore(from snapshot: CustomIntakeSnapshot) {
         calories = snapshot.calories
         protein = snapshot.protein
@@ -120,7 +120,7 @@ final class CustomIntakeViewModel {
         carbohydrate = snapshot.carbohydrate
         lastEnergyUnit = snapshot.energyUnit
     }
-
+    
     // MARK: - Energy Unit
     func energyUnitChanged(to newUnit: EnergyUnit) {
         guard newUnit != lastEnergyUnit else { return }
@@ -132,13 +132,13 @@ final class CustomIntakeViewModel {
         calories = newValue > 0 ? newValue.asWhole(grouping: false) : ""
         lastEnergyUnit = newUnit
     }
-
+    
     var caloriesKcal: String {
         let kcal = lastEnergyUnit
             .toKcal(value: calories.doubleValue ?? 0)
         return kcal > 0 ? kcal.asWhole(grouping: false) : ""
     }
-
+    
     // MARK: - Keyboard
     func normalizeInputs() {
         calories = calories.trimmedLeadingZeros
@@ -146,7 +146,7 @@ final class CustomIntakeViewModel {
         fat = fat.trimmedLeadingZeros
         carbohydrate = carbohydrate.trimmedLeadingZeros
     }
-
+    
     // MARK: - Focus
     func handleFocusChange(
         focus: CustomIntakeFocus,
@@ -180,7 +180,7 @@ final class CustomIntakeViewModel {
             }
         }
     }
-
+    
     // MARK: - UI Helper
     var energyUnit: EnergyUnit {
         mainViewModel.energyUnit

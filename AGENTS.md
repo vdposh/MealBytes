@@ -17,7 +17,8 @@
 - Follow existing dependency injection patterns: view models commonly depend on protocols such as `FirebaseFirestoreProtocol`, `FirebaseAuthProtocol`, and `FatSecretManagerProtocol`.
 - Preserve optimistic UI updates where an existing flow updates observable state before or alongside a Firestore write. Keep failures logged with the existing `Logger` categories and avoid silently changing the persistence contract.
 - Add a user-facing alert for a caught error only when the user explicitly requests it. This includes alerts triggered through presentation state set in a `catch` block.
-- When async work updates observable UI state, follow nearby code's main-actor handling. Do not introduce unstructured tasks without a clear lifecycle or cancellation need.
+- Use `@MainActor` only on declarations that require main-actor isolation. When async code outside the main actor updates observable UI state, use `await MainActor.run { ... }` and limit the block to the state updates that require it.
+- Do not introduce unstructured tasks without a clear lifecycle or cancellation need.
 - Keep Firestore serialization compatible with the existing Codable models and document paths. Changes to persisted fields or keys need backward-compatibility consideration.
 - Dates in the diary represent calendar days. Use the app's calendar-aware helpers and preserve the selected day when moving or editing meal entries.
 
@@ -49,6 +50,7 @@
 
 - Read the target view, its view model, related shared components, and the relevant persistence/API protocol before changing behavior.
 - Keep changes scoped to the requested feature and preserve existing naming and formatting conventions.
+- Preserve existing indentation on blank lines when editing Swift files. Match nearby blank lines when adding new ones, and avoid unrelated whitespace-only changes.
 - Never create commits or push changes independently. Commit or push only when the user explicitly requests or authorizes that specific action.
 - No automated test target or test source files are present in the current project inventory. Do not add tests unless requested. If the user asks for verification, use the project scheme `MealBytes` and report exactly what was run.
 - Do not build MealBytes for iOS Simulator.

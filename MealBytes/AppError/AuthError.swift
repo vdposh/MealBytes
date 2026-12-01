@@ -35,7 +35,7 @@ enum AuthError: Error, Identifiable, LocalizedError {
         default: AppError.genericAlertTitle
         }
     }
-
+    
     var message: String {
         switch self {
         case .invalidEmail:
@@ -78,7 +78,7 @@ enum AuthError: Error, Identifiable, LocalizedError {
             "Something went wrong while processing the request. Try again."
         }
     }
-
+    
     var errorDescription: String? {
         message
     }

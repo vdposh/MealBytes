@@ -22,7 +22,7 @@ final class RegisterViewModel {
     var isRegisterLoading: Bool = false
     
     private var alertError: AuthError?
-
+    
     @ObservationIgnored private var remainingSeconds: Int = 60
     
     @ObservationIgnored private let firebaseAuth:
@@ -177,11 +177,11 @@ final class RegisterViewModel {
     var alertTitle: String {
         alertError?.alertTitle ?? "Done"
     }
-
+    
     var alertMessage: String {
         alertError?.message ?? "A confirmation email has been sent"
     }
-
+    
     var registerState: RegisterState {
         if isRegisterLoading {
             return .loading

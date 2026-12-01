@@ -53,7 +53,7 @@ struct GoalsView: View {
             intakeSourceSection
         }
     }
-
+    
     @ViewBuilder
     private var goalsViewBuilder: some View {
         switch goalsViewModel.selectedIntakeSource {
