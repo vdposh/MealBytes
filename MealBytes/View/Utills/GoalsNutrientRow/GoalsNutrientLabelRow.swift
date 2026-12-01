@@ -29,7 +29,7 @@ struct GoalsNutrientLabelRow: View {
             
             HStack(spacing: 4) {
                 Text(value)
-                Text(displayUnit.unitDescription(for: value.doubleValue ?? 0))
+                Text(displayUnit.unitDescription)
             }
         }
     }

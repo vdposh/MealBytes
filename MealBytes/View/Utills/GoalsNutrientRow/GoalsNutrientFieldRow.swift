@@ -24,7 +24,7 @@ struct GoalsNutrientFieldRow<Focus: Hashable>: View {
             text: $text,
             focus: focus,
             focusCase: focusCase,
-            unitText: displayUnit.unitDescription(for: text.doubleValue ?? 0),
+            unitText: displayUnit.unitDescription,
             labelIconName: type.iconName,
             labelIconColor: type.iconColor,
             stackText: type.title,

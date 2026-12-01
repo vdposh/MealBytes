@@ -336,9 +336,7 @@ final class FoodViewModel {
         
         if serving.isMetricMeasurement {
             if description == UnitNutrients.g.rawValue {
-                return UnitNutrients.g.unitDescription(for: 0, full: true)
-            } else if description == UnitNutrients.ml.rawValue {
-                return UnitNutrients.ml.unitDescription(for: 0)
+                return CountedNoun.gram.forms.plural
             }
             return description
         }
@@ -454,7 +452,7 @@ final class FoodViewModel {
         }
         
         return scaledAmount
-            .asDecimal(unit: unit.unitDescription(for: scaledAmount))
+            .asDecimal(unit: unit.unitDescription)
     }
     
     func getAdjustedNutrientsForStorage() -> (

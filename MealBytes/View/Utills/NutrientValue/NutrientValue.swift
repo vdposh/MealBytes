@@ -29,7 +29,7 @@ struct NutrientValue: Identifiable {
     }
     
     var formattedValue: String {
-        value.asWhole(unit: unit.unitDescription(for: value))
+        value.asWhole(unit: unit.unitDescription)
     }
     
     func formattedPercentage(of target: Double?) -> String? {

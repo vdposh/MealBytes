@@ -18,7 +18,7 @@ enum FormatterMealText {
         
         if amountValue == 0 {
             if measurement == "g" {
-                return "grams"
+                return CountedNoun.gram.forms.plural
             }
             return measurement
         }
@@ -29,7 +29,7 @@ enum FormatterMealText {
         } else if measurement == "ml" {
             displayMeasurement = "ml"
         } else if measurement.starts(with: "serving") {
-            displayMeasurement = amountValue == 1 ? "serving" : "servings"
+            displayMeasurement = CountedNoun.serving.form(for: amountValue)
         } else {
             displayMeasurement = measurement.pluralized(for: amountValue)
         }

@@ -1029,24 +1029,24 @@ final class SearchViewModel {
         let recent = selectedHistoryCount
         let total = bookmarks + recent
 
-        let noun: String
+        let noun: CountedNoun
         if recent == 0 {
-            noun = bookmarks == 1 ? "Bookmark" : "Bookmarks"
+            noun = .bookmark
         } else if bookmarks == 0 {
-            noun = recent == 1 ? "Recent Entry" : "Recent Entries"
+            noun = .recentEntry
         } else {
-            noun = total == 1 ? "item" : "items"
+            noun = .item
         }
 
-        return "Delete \(total) \(noun)"
+        return "Delete \(total) \(noun.form(for: total))"
     }
 
     var deleteItemsMessage: String {
         let bookmarks = selectedBookmarksCount
         let recent = selectedHistoryCount
 
-        let bookmarkNoun = bookmarks == 1 ? "Bookmark" : "Bookmarks"
-        let recentNoun = recent == 1 ? "Recent Entry" : "Recent Entries"
+        let bookmarkNoun = CountedNoun.bookmark.form(for: bookmarks)
+        let recentNoun = CountedNoun.recentEntry.form(for: recent)
 
         let target: String
         if recent == 0 {
@@ -1526,43 +1526,44 @@ final class SearchViewModel {
 
             guard total > 0 else { return "Select" }
 
-            let noun: String
+            let noun: CountedNoun
             if recent == 0 && results == 0 {
-                noun = bookmarks == 1 ? "Bookmark" : "Bookmarks"
+                noun = .bookmark
             } else if bookmarks == 0 && results == 0 {
-                noun = recent == 1 ? "Recent Entry" : "Recent Entries"
+                noun = .recentEntry
             } else if bookmarks == 0 && recent == 0 {
-                noun = results == 1 ? "Result" : "Results"
+                noun = .result
             } else {
-                noun = total == 1 ? "item" : "items"
+                noun = .item
             }
 
+            let form = noun.form(for: total)
             return edit
-            ? "Edit \(total) \(noun)"
-            : "\(total) \(noun)"
+            ? "Edit \(total) \(form)"
+            : "\(total) \(form)"
         }
 
         let count = segment == .bookmarks
         ? selectedBookmarksCount
         : selectedHistoryCount
 
-        let noun = segment == .bookmarks
-        ? (count == 1 ? "Bookmark" : "Bookmarks")
-        : (count == 1 ? "Recent Entry" : "Recent Entries")
-
         guard count > 0 else { return "Select" }
 
-        return edit ? "Edit \(count) \(noun)" : "\(count) \(noun)"
+        let noun: CountedNoun = segment == .bookmarks
+        ? .bookmark
+        : .recentEntry
+        let form = noun.form(for: count)
+        return edit ? "Edit \(count) \(form)" : "\(count) \(form)"
     }
 
     private var resultsSelectionStatusText: String? {
         let results = selectedResultsFoods.count
         guard results > 0 else { return nil }
-        let resultNoun = results == 1 ? "Result" : "Results"
+        let resultNoun = CountedNoun.result.form(for: results)
 
         let recent = selectedHistoryCount
         guard recent > 0 else { return "Edit \(results) \(resultNoun)" }
-        let recentNoun = recent == 1 ? "Recent Entry" : "Recent Entries"
+        let recentNoun = CountedNoun.recentEntry.form(for: recent)
         return "Edit \(recent) \(recentNoun) and \(results) \(resultNoun)"
     }
 
@@ -1757,7 +1758,7 @@ final class SearchViewModel {
 }
 
 enum ListSegment: String, CaseIterable {
-    case all = "All Logs"
+    case all = "All Entries"
     case bookmarks = "Bookmarks"
     case recent = "Recent Entries"
     

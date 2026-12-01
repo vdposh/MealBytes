@@ -699,7 +699,7 @@ final class MainViewModel {
 
         if formattedAmount.isEmpty || amountValue == 0 {
             if measurement == "g" {
-                return "grams"
+                return CountedNoun.gram.forms.plural
             }
             return measurement
         }
@@ -710,7 +710,7 @@ final class MainViewModel {
         } else if measurement == "ml" {
             displayMeasurement = "ml"
         } else if measurement.starts(with: "serving") {
-            displayMeasurement = amountValue == 1 ? "serving" : "servings"
+            displayMeasurement = CountedNoun.serving.form(for: amountValue)
         } else {
             displayMeasurement = measurement.pluralized(for: amountValue)
         }
@@ -859,16 +859,17 @@ final class MainViewModel {
 
         let count = selectedItems.count
         guard count > 0 else { return "Select" }
-        return "\(count) \(count == 1 ? "entry" : "entries")"
+        return "\(count) \(CountedNoun.entry.form(for: count))"
     }
 
     var selectedItemsDeleteTitle: String {
         let count = selectedItems.count
-        return "Delete \(count) \(count == 1 ? "entry" : "entries")"
+        return "Delete \(count) \(CountedNoun.entry.form(for: count))"
     }
 
     var selectedItemsDeleteMessage: String {
-        "The selected food \(selectedItems.count == 1 ? "entry" : "entries") will be deleted"
+        let noun = CountedNoun.entry.form(for: selectedItems.count)
+        return "The selected food \(noun) will be deleted"
     }
 
     func visibleMealTypes(isEditing: Bool) -> [MealType] {
@@ -994,7 +995,7 @@ final class MainViewModel {
 
     func entryCountText(for mealType: MealType) -> String {
         let count = filteredItems(for: mealType).count
-        return count == 1 ? "1 entry" : "\(count) entries"
+        return "\(count) \(CountedNoun.entry.form(for: count))"
     }
     
     private enum DateMoveTarget {
