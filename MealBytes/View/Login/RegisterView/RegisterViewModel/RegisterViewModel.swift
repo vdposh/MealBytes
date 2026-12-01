@@ -8,22 +8,26 @@
 import SwiftUI
 import Combine
 import FirebaseAuth
+import Observation
 
-final class RegisterViewModel: ObservableObject {
-    @Published var email: String = ""
-    @Published var password: String = ""
-    @Published var confirmPassword: String = ""
-    @Published var timerText: String = ""
-    @Published var showAlert: Bool = false
-    @Published var isResendEnabled: Bool = false
-    @Published var showResendOptions: Bool = false
-    @Published var isRegisterLoading: Bool = false
+@Observable
+final class RegisterViewModel {
+    var email: String = ""
+    var password: String = ""
+    var confirmPassword: String = ""
+    var timerText: String = ""
+    var showAlert: Bool = false
+    var isResendEnabled: Bool = false
+    var showResendOptions: Bool = false
+    var isRegisterLoading: Bool = false
     
-    private var error: AuthError?
-    private var remainingSeconds: Int = 60
+    private var alertError: AuthError?
     
-    private let firebaseAuth: FirebaseAuthProtocol = FirebaseAuth()
-    private var timerSubscription: AnyCancellable?
+    @ObservationIgnored private var remainingSeconds: Int = 60
+    
+    @ObservationIgnored private let firebaseAuth:
+    FirebaseAuthProtocol = FirebaseAuth()
+    @ObservationIgnored private var timerSubscription: AnyCancellable?
     
     deinit {
         timerSubscription?.cancel()
@@ -31,38 +35,48 @@ final class RegisterViewModel: ObservableObject {
     
     // MARK: - Sign Up
     func signUp() async {
-        await MainActor.run {
-            self.isRegisterLoading = true
-        }
+        guard isRegisterEnabled() else { return }
         
         guard password == confirmPassword else {
-            await handleSignUpResult(success: false, error: .passwordMismatch)
-            await MainActor.run {
-                self.isRegisterLoading = false
-            }
-            
+            await showRegistrationAlert(error: .passwordMismatch)
             return
+        }
+        
+        let cleanedEmail = email
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        
+        guard cleanedEmail.isValidEmail else {
+            await showRegistrationAlert(error: .invalidEmail)
+            return
+        }
+        
+        await MainActor.run {
+            isRegisterLoading = true
+        }
+        
+        defer {
+            Task { @MainActor in
+                withAnimation {
+                    isRegisterLoading = false
+                }
+            }
         }
         
         do {
             try await firebaseAuth.signUpAuth(
-                email: email,
+                email: cleanedEmail,
                 password: password
             )
             
-            await handleSignUpResult(success: true)
+            await showRegistrationAlert()
             await MainActor.run {
-                self.showResendOptions = true
+                showResendOptions = true
             }
             await startResendTimer()
         } catch {
             let authError = handleRegisterError(error as NSError)
-            
-            await handleSignUpResult(success: false, error: authError)
-        }
-        
-        await MainActor.run {
-            self.isRegisterLoading = false
+            await showRegistrationAlert(error: authError)
         }
     }
     
@@ -71,7 +85,7 @@ final class RegisterViewModel: ObservableObject {
         guard isResendEnabled else { return }
         
         await MainActor.run {
-            self.isRegisterLoading = true
+            isRegisterLoading = true
         }
         
         do {
@@ -80,23 +94,22 @@ final class RegisterViewModel: ObservableObject {
             await startResendTimer()
         } catch {
             let authError = handleRegisterError(error as NSError)
-            
-            await MainActor.run {
-                self.error = authError
-            }
+            await showRegistrationAlert(error: authError)
         }
         
         await MainActor.run {
-            self.isRegisterLoading = false
+            withAnimation {
+                isRegisterLoading = false
+            }
         }
     }
     
     // MARK: - Timer for Resend
     private func startResendTimer() async {
         await MainActor.run {
-            self.isResendEnabled = false
-            self.remainingSeconds = 60
-            self.updateTimerText()
+            isResendEnabled = false
+            remainingSeconds = 60
+            updateTimerText()
         }
         
         timerSubscription?.cancel()
@@ -115,7 +128,10 @@ final class RegisterViewModel: ObservableObject {
             
             if self.remainingSeconds <= 0 {
                 self.timerSubscription?.cancel()
-                self.isResendEnabled = true
+                
+                withAnimation {
+                    self.isResendEnabled = true
+                }
             }
         }
     }
@@ -127,40 +143,17 @@ final class RegisterViewModel: ObservableObject {
         timerText = String(format: "%02d:%02d", minutes, seconds)
     }
     
-    func resendButtonColor() -> Color {
-        return isResendEnabled ? .accent : .secondary
-    }
-    
     // MARK: - Alert
-    func getAlert() -> Alert {
-        if let error {
-            return Alert(
-                title: Text("Error"),
-                message: Text(error.errorDescription ?? ""),
-                dismissButton: .default(Text("OK"))
-            )
-        } else {
-            return Alert(
-                title: Text("Done"),
-                message: Text("A confirmation email has been sent to \(email)"),
-                dismissButton: .default(Text("OK"))
-            )
-        }
-    }
-    
-    private func handleSignUpResult(
-        success: Bool,
-        error: AuthError? = nil
-    ) async {
+    private func showRegistrationAlert(error: AuthError? = nil) async {
         await MainActor.run {
-            self.error = error
-            self.showAlert = true
+            alertError = error
+            showAlert = true
         }
     }
     
     // MARK: - Button State
     func isRegisterEnabled() -> Bool {
-        return !email.isEmpty &&
+        !email.isEmpty &&
         !password.isEmpty &&
         !confirmPassword.isEmpty
     }
@@ -181,6 +174,14 @@ final class RegisterViewModel: ObservableObject {
     }
     
     // MARK: - UI Helper
+    var alertTitle: String {
+        alertError?.alertTitle ?? "Done"
+    }
+    
+    var alertMessage: String {
+        alertError?.message ?? "A confirmation email has been sent"
+    }
+    
     var registerState: RegisterState {
         if isRegisterLoading {
             return .loading

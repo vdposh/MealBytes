@@ -7,24 +7,26 @@
 
 import SwiftUI
 import FirebaseAuth
+import OSLog
+import Observation
 
-final class ProfileViewModel: ObservableObject {
-    @Published var email: String?
-    @Published var uniqueId = UUID()
-    @Published var password: String = ""
-    @Published var newPassword: String = ""
-    @Published var confirmPassword: String = ""
-    @Published var alertContent: AlertContentProfile?
-    @Published var appError: AppError?
-    @Published var showAlert: Bool = false
-    @Published var isPasswordChanging: Bool = false
-    @Published var isDeletingAccount: Bool = false
+@Observable
+final class ProfileViewModel {
+    var email: String?
+    var deleteConfirmationText: String = ""
+    var alertContent: AlertContentProfile?
+    var energyUnit: EnergyUnit = .kcal
+    var showAlert: Bool = false
+    var displayGoals: Bool = true
+    var isDeletingAccount: Bool = false
     
-    @ObservedObject var loginViewModel: LoginViewModel
+    @ObservationIgnored let loginViewModel: LoginViewModel
     
-    private let firestore: FirebaseFirestoreProtocol = FirebaseFirestore()
-    private let firebaseAuth: FirebaseAuthProtocol = FirebaseAuth()
-    let mainViewModel: MainViewModelProtocol
+    @ObservationIgnored private let firestore:
+    FirebaseFirestoreProtocol = FirebaseFirestore()
+    @ObservationIgnored private let firebaseAuth:
+    FirebaseAuthProtocol = FirebaseAuth()
+    @ObservationIgnored let mainViewModel: MainViewModelProtocol
     
     init(
         loginViewModel: LoginViewModel,
@@ -39,6 +41,9 @@ final class ProfileViewModel: ObservableObject {
         guard let user = Auth.auth().currentUser else {
             await MainActor.run {
                 email = nil
+                if loginViewModel.isLoggedIn {
+                    loginViewModel.expireSession()
+                }
             }
             
             return
@@ -46,7 +51,27 @@ final class ProfileViewModel: ObservableObject {
         
         await MainActor.run {
             email = user.email
+            displayGoals = mainViewModel.displayGoals
+            energyUnit = mainViewModel.energyUnit
         }
+    }
+    
+    // MARK: - Goals
+    func setDisplayGoals(_ display: Bool) async {
+        await MainActor.run {
+            displayGoals = display
+        }
+        
+        await mainViewModel.setDisplayGoals(display)
+    }
+    
+    // MARK: - Energy Unit
+    func setEnergyUnit(_ unit: EnergyUnit) async {
+        await MainActor.run {
+            energyUnit = unit
+        }
+        
+        await mainViewModel.setEnergyUnit(unit)
     }
     
     // MARK: - Sign Out
@@ -58,61 +83,54 @@ final class ProfileViewModel: ObservableObject {
                 do {
                     try await firestore.deleteLoginDataFirestore()
                 } catch {
-                    appError = .network
+                    Logger.profile
+                        .error(
+                            "deleteLoginData (signOut) failed: \(error.localizedDescription)"
+                        )
                 }
             }
             
             resetProfileState()
         } catch {
-            appError = .decoding
+            Logger.profile
+                .error("signOutAuth failed: \(error.localizedDescription)")
         }
     }
     
     // MARK: - Delete Account
-    private func deleteAccount(email: String, password: String) async {
-        uniqueId = UUID()
+    private func deleteAccount() async {
+        await MainActor.run {
+            isDeletingAccount = true
+        }
         
         do {
-            try await firebaseAuth.reauthenticateAuth(
-                email: email,
-                password: password
-            )
             try await firebaseAuth.deleteAccountAuth()
             
             do {
                 try await firestore.deleteLoginDataFirestore()
             } catch {
-                await MainActor.run {
-                    appError = .network
-                }
+                Logger.profile
+                    .error(
+                        "deleteLoginData (deleteAccount) failed: \(error.localizedDescription)"
+                    )
             }
             
             resetProfileState()
         } catch {
-            await MainActor.run {
-                appError = .decoding
-            }
+            Logger.profile
+                .error(
+                    "deleteAccountAuth failed: \(error.localizedDescription)"
+                )
         }
-    }
-    
-    // MARK: - Change Password
-    private func changePassword(
-        currentPassword: String,
-        newPassword: String
-    ) async throws {
-        uniqueId = UUID()
         
-        try await firebaseAuth.changePasswordAuth(
-            currentPassword: currentPassword,
-            newPassword: newPassword
-        )
+        await MainActor.run {
+            isDeletingAccount = false
+        }
     }
     
     // MARK: - Alert
     func prepareAlert(for type: AlertTypeProfileView) {
-        password = ""
-        newPassword = ""
-        confirmPassword = ""
+        deleteConfirmationText = ""
         alertContent = AlertContentProfile(type: type)
         showAlert = true
     }
@@ -125,112 +143,34 @@ final class ProfileViewModel: ObservableObject {
             signOut()
             
         case .deleteAccount:
-            isDeletingAccount = true
-            
-            guard let email = email, !email.isEmpty else {
-                await showOverrideMessage(
-                    ProfileMessage.emailMissing.text,
-                    for: .deleteAccount
-                )
-                
-                return
-            }
-            
-            do {
-                try await firebaseAuth.reauthenticateAuth(
-                    email: email,
-                    password: password
-                )
-                
-                await deleteAccount(email: email, password: password)
-                await MainActor.run {
-                    isDeletingAccount = false
-                }
-            } catch {
-                await showOverrideMessage(
-                    ProfileMessage.incorrectPassword.text,
-                    for: .deleteAccount
-                )
-            }
-            
-        case .changePassword:
-            isPasswordChanging = true
-            
-            if let validationError = validatePassword() {
-                await showOverrideMessage(
-                    validationError.message,
-                    for: .changePassword
-                )
-                
-                return
-            }
-            
-            do {
-                try await changePassword(
-                    currentPassword: password,
-                    newPassword: newPassword
-                )
-                
-                await showOverrideMessage(
-                    ProfileMessage.passwordUpdateSuccess.text,
-                    for: .changePassword,
-                    isSuccess: true
-                )
-            } catch {
-                await showOverrideMessage(
-                    ProfileMessage.passwordUpdateFailed.text,
-                    for: .changePassword
-                )
-            }
-        }
-    }
-    
-    private func validatePassword() -> PasswordError? {
-        if newPassword.count < 6 {
-            return .tooShort
-        }
-        
-        if newPassword != confirmPassword {
-            return .mismatch
-        }
-        
-        return nil
-    }
-    
-    private func showOverrideMessage(
-        _ message: String,
-        for type: AlertTypeProfileView,
-        isSuccess: Bool = false
-    ) async {
-        await MainActor.run {
-            alertContent = AlertContentProfile(
-                type: type,
-                overrideMessage: message,
-                isSuccess: isSuccess
-            )
-            showAlert = true
-            isPasswordChanging = false
-            isDeletingAccount = false
+            await deleteAccount()
         }
     }
     
     // MARK: - Reset State
     private func resetProfileState() {
-        password = ""
-        newPassword = ""
-        confirmPassword = ""
-        
         alertContent = nil
-        appError = nil
+        
+        deleteConfirmationText = ""
         
         showAlert = false
-        isPasswordChanging = false
         isDeletingAccount = false
         
         loginViewModel.resetLoginState()
     }
     
     // MARK: - UI Helper
+    var alertBinding: Binding<Bool> {
+        Binding(
+            get: { self.showAlert },
+            set: { if !$0 { self.showAlert = false } }
+        )
+    }
+    
+    var isLoggedIn: Bool {
+        !(email ?? "").isEmpty
+    }
+    
     var alertTitle: String {
         alertContent?.title ?? "Alert"
     }
@@ -243,8 +183,10 @@ final class ProfileViewModel: ObservableObject {
         alertContent?.destructiveTitle ?? "Confirm"
     }
     
-    var isLoading: Bool {
-        isPasswordChanging || isDeletingAccount
+    var isDeleteConfirmed: Bool {
+        deleteConfirmationText
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased() == "delete"
     }
 }
 

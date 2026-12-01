@@ -14,13 +14,13 @@ struct NutrientValue: Identifiable {
     let type: NutrientType
     let value: Double
     let isSubValue: Bool
-    let unit: Formatter.Unit
+    let unit: UnitNutrients
     
     init(
         type: NutrientType,
         value: Double?,
         isSubValue: Bool,
-        unit: Formatter.Unit = .empty
+        unit: UnitNutrients = .empty
     ) {
         self.type = type
         self.value = value ?? 0.0
@@ -29,14 +29,27 @@ struct NutrientValue: Identifiable {
     }
     
     var formattedValue: String {
-        Formatter().formattedValue(
-            value,
-            unit: unit,
-            alwaysRoundUp: type == .calories
-        )
+        value.asWhole(unit: unit.unitDescription)
     }
     
-    var formattedValueOrDash: String {
-        value == 0 ? "-" : formattedValue
+    func formattedPercentage(of target: Double?) -> String? {
+        guard let target, target > 0, target.isFinite else { return nil }
+        return (value / target).asPercentage()
+    }
+    
+    var displayTitle: String {
+        [.fat, .carbohydrate].contains(type) ? type.longTitle : type.title
+    }
+}
+
+enum PercentageMode: String, CaseIterable {
+    case dailyValue
+    case myGoals
+    
+    var title: String {
+        switch self {
+        case .dailyValue: "% Daily Value*"
+        case .myGoals: "% My Goals"
+        }
     }
 }

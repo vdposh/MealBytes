@@ -2,31 +2,18 @@
 //  LoadingView.swift
 //  MealBytes
 //
-//  Created by Vlad Posherstnik on 13/03/2025.
+//  Created by Vlad Posherstnik on 06/04/2025.
 //
 
 import SwiftUI
 
 struct LoadingView: View {
-    var showLabel: Bool = false
-    var showFrame: Bool = false
-    
     var body: some View {
-        let progressView = HStack {
-            ProgressView()
-            
-            if showLabel {
-                Text("Loading...")
-                    .foregroundStyle(.secondary)
+        ProgressView()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background {
+                Color(.systemGroupedBackground)
+                    .ignoresSafeArea()
             }
-        }
-        
-        if showFrame {
-            progressView
-                .frame(height: 50)
-                .frame(maxWidth: .infinity, alignment: .center)
-        } else {
-            progressView
-        }
     }
 }

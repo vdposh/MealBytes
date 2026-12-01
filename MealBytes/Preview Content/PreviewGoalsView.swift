@@ -10,16 +10,24 @@ import SwiftUI
 struct PreviewGoalsView {
     static var goalsView: some View {
         let mainViewModel = MainViewModel()
-        let dailyIntakeViewModel = DailyIntakeViewModel(
+        let macrosIntakeViewModel = MacrosIntakeViewModel(
             mainViewModel: mainViewModel)
-        let rdiViewModel = RdiViewModel(mainViewModel: mainViewModel)
+        let personalIntakeViewModel = PersonalIntakeViewModel(
+            mainViewModel: mainViewModel
+        )
+        let customIntakeViewModel = CustomIntakeViewModel(
+            mainViewModel: mainViewModel
+        )
         let goalsViewModel = GoalsViewModel(
             mainViewModel: mainViewModel,
-            dailyIntakeViewModel: dailyIntakeViewModel,
-            rdiViewModel: rdiViewModel
+            macrosIntakeViewModel: macrosIntakeViewModel,
+            personalIntakeViewModel: personalIntakeViewModel,
+            customIntakeViewModel: customIntakeViewModel
         )
         
-        return GoalsView(goalsViewModel: goalsViewModel)
+        return NavigationStack {
+            GoalsView(goalsViewModel: goalsViewModel)
+        }
     }
 }
 

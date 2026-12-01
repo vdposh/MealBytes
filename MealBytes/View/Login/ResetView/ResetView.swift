@@ -8,14 +8,25 @@
 import SwiftUI
 
 struct ResetView: View {
-    @StateObject private var resetViewModel = ResetViewModel()
+    @FocusState private var resetFocus: Bool?
+    @State private var resetViewModel = ResetViewModel()
     
     var body: some View {
         resetViewContentBody
-            .navigationTitle("Reset Password")
+            .navigationTitle("Forgot Password")
             .navigationBarTitleDisplayMode(.inline)
-            .alert(isPresented: $resetViewModel.showAlert) {
-                resetViewModel.getAlert()
+            .toolbar {
+                resetViewToolbar
+            }
+            .alert(
+                resetViewModel.alertTitle,
+                isPresented: $resetViewModel.showAlert
+            ) {
+            } message: {
+                Text(resetViewModel.alertMessage)
+            }
+            .task {
+                resetFocus = true
             }
     }
     
@@ -23,42 +34,36 @@ struct ResetView: View {
         Form {
             Section {
                 LoginTextFieldView(
-                    text: $resetViewModel.email
+                    text: $resetViewModel.email,
+                    focus: $resetFocus,
+                    focusCase: true,
+                    submitLabel: .done,
+                    onSubmit: {
+                        Task {
+                            await resetViewModel.resetPassword()
+                        }
+                    }
                 )
             } footer: {
-                VStack(spacing: 20) {
-                    resetStateContent
-                    
-                    Text("Enter the email used during registration. A reset link will be sent to this email with instructions on how to create a new password and regain access to your account.")
-                }
-                .padding(.vertical)
+                Text("Enter email to request a password reset link.")
             }
         }
-        .scrollIndicators(.hidden)
+        .disabled(resetViewModel.isLoading)
     }
     
-    @ViewBuilder
-    private var resetStateContent: some View {
-        switch resetViewModel.resetState {
-        case .loading:
-            LoadingView(showFrame: true)
-            
-        case .emailSent:
-            Text("A reset link has been sent to the email \(Text(resetViewModel.sentEmail).fontWeight(.semibold))")
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
-                .frame(height: 50)
-            
-        case .ready:
-            ActionButtonView(
-                title: "Send reset link on email",
-                action: {
+    @ToolbarContentBuilder
+    private var resetViewToolbar: some ToolbarContent {
+        ToolbarItem(placement: .confirmationAction) {
+            if resetViewModel.isLoading {
+                ProgressView()
+            } else {
+                Button(role: .confirm) {
                     Task {
                         await resetViewModel.resetPassword()
                     }
-                },
-                isEnabled: resetViewModel.isResetEnabled()
-            )
+                }
+                .disabled(!resetViewModel.isResetEnabled())
+            }
         }
     }
 }
@@ -68,7 +73,9 @@ struct ResetView: View {
 }
 
 #Preview {
-    ResetView()
+    NavigationStack {
+        ResetView()
+    }
 }
 
 #Preview {

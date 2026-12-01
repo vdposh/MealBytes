@@ -9,12 +9,10 @@ import SwiftUI
 
 struct FoodView: View {
     @State private var mealType: MealType
-    @FocusState private var amountFocused: Bool
+    @FocusState private var amountFocused: Bool?
     @Environment(\.dismiss) private var dismiss
     
-    private let isEditingMealItem: Bool
-    
-    @StateObject private var foodViewModel: FoodViewModel
+    @State private var foodViewModel: FoodViewModel
     
     init(
         mealType: MealType,
@@ -25,13 +23,13 @@ struct FoodView: View {
         measurementDescription: String,
         isEditingMealItem: Bool,
         originalCreatedAt: Date = Date(),
-        originalMealItemId: UUID? = nil
+        originalMealItemId: UUID? = nil,
+        originalDate: Date? = nil
     ) {
         self._mealType = State(initialValue: mealType)
-        self.isEditingMealItem = isEditingMealItem
         
-        _foodViewModel = StateObject(
-            wrappedValue: FoodViewModel(
+        _foodViewModel = State(
+            initialValue: FoodViewModel(
                 food: food,
                 mealType: mealType,
                 searchViewModel: searchViewModel,
@@ -40,26 +38,27 @@ struct FoodView: View {
                 initialMeasurementDescription: measurementDescription,
                 isEditingMealItem: isEditingMealItem,
                 originalCreatedAt: originalCreatedAt,
-                originalMealItemId: originalMealItemId
+                originalMealItemId: originalMealItemId,
+                originalDate: originalDate
             )
         )
     }
     
     var body: some View {
         foodViewContentBody
-            .navigationTitle(navigationTitleText)
+            .navigationTitle(foodViewModel.navigationTitleText)
             .toolbarTitleDisplayMode(.inline)
-            .navigationSubtitle(foodViewModel.mainViewModel.formattedDate())
             .toolbar {
                 foodViewToolbar
             }
-            .onChange(of: mealType) {
-                foodViewModel.mealType = mealType
+            .safeAreaInset(edge: .bottom) {
+                foodViewSafeArea
             }
             .onChange(of: amountFocused) {
+                let isFocused = amountFocused == true
                 foodViewModel.handleAmountFocusChange(
-                    from: !amountFocused,
-                    to: amountFocused
+                    from: !isFocused,
+                    to: isFocused
                 )
             }
             .task {
@@ -67,232 +66,235 @@ struct FoodView: View {
             }
     }
     
+    // MARK: - Content
     @ViewBuilder
     private var foodViewContentBody: some View {
-        ZStack {
-            switch foodViewModel.viewState {
-            case .loading:
-                LoadingView()
-                
-            case .error(let error):
-                contentUnavailableView(
-                    for: error,
-                    mealType: foodViewModel.mealType
-                ) {
-                    Task {
-                        foodViewModel.appError = nil
-                        await foodViewModel.fetchFoodDetails()
-                    }
+        switch foodViewModel.viewState {
+        case .loading:
+            LoadingView()
+            
+        case .error(let error):
+            contentUnavailableView(
+                for: error,
+                mealType: foodViewModel.mealType
+            ) {
+                Task {
+                    foodViewModel.appError = nil
+                    await foodViewModel.fetchFoodDetails()
                 }
-                
-            case .loaded:
-                Form {
-                    servingSizeSection
-                    nutrientActionSection
-                    detailedInformationSection
-                }
-                .listSectionSpacing(15)
-                .scrollIndicators(.hidden)
+            }
+            
+        case .loaded:
+            Form {
+                foodItemSection
+                servingSizeSection
+                nutritionFactsSection
+            }
+            .environment(\.defaultMinListRowHeight, 46)
+            .listSectionSpacing(20)
+            .sheet(isPresented: $foodViewModel.showDatePicker) {
+                DatePickerSheet(
+                    selectedDate: $foodViewModel.selectedDate,
+                    isPresented: $foodViewModel.showDatePicker
+                )
             }
         }
     }
     
+    // MARK: - Food Item
+    private var foodItemSection: some View {
+        Section {
+            if let serving = foodViewModel.selectedServing {
+                let nutrients = foodViewModel.nutrientValues
+                let calories = nutrients.first(
+                    where: { $0.type == .calories
+                    })?.value ?? 0
+                let fat = nutrients.first(
+                    where: { $0.type == .fat
+                    })?.value ?? 0
+                let carbs = nutrients.first(
+                    where: { $0.type == .carbohydrate
+                    })?.value ?? 0
+                let protein = nutrients.first(
+                    where: { $0.type == .protein
+                    })?.value ?? 0
+                
+                FoodItemView(
+                    foodName: foodViewModel.food.searchFoodName,
+                    formattedText: foodViewModel
+                        .formattedMealText(
+                            for: serving,
+                            amount: foodViewModel.amount
+                        ),
+                    calories: calories,
+                    fat: fat,
+                    carbs: carbs,
+                    protein: protein
+                )
+            }
+        }
+    }
+    
+    // MARK: - Serving
+    @ViewBuilder
     private var servingSizeSection: some View {
+        Section {
+            DatePickerRow(
+                selectedDate: $foodViewModel.selectedDate,
+                isPresented: $foodViewModel.showDatePicker,
+                onTap: {
+                    amountFocused = nil
+                    foodViewModel.normalizeAmount()
+                }
+            )
+            
+            Picker("Meal Type", selection: $mealType) {
+                ForEach(MealType.allCases, id: \.self) { meal in
+                    Text(meal.rawValue)
+                        .tag(meal)
+                }
+            }
+            .onChange(of: mealType) {
+                foodViewModel.updateMealType(mealType)
+                amountFocused = nil
+                foodViewModel.normalizeAmount()
+            }
+        }
+        
         Section {
             ServingTextFieldView(
                 text: $foodViewModel.amount,
-                placeholder: "Serving size",
-                trailingUnit: foodViewModel.servingUnit,
-                useLabel: true
+                focus: $amountFocused,
+                focusCase: true
             )
-            .focused($amountFocused)
             
             if let selected = foodViewModel.selectedServing,
                let servings = foodViewModel.foodDetail?.servings.serving {
-                PickerRowView(
-                    title: foodViewModel
-                        .servingDescription(for: selected),
-                    iconName: "text.justify",
-                    mealType: mealType,
-                    useRendering: false
+                Picker(
+                    "Portion",
+                    selection: $foodViewModel.selectedServing
                 ) {
                     ForEach(servings, id: \.self) { serving in
-                        Button {
-                            foodViewModel.updateServing(serving)
-                            amountFocused = false
-                            foodViewModel.normalizeAmount()
-                        } label: {
-                            Label {
-                                Text(
-                                    foodViewModel
-                                        .servingDescription(
-                                            for: serving,
-                                            showUnit: true
-                                        )
+                        Text(
+                            foodViewModel
+                                .servingDescription(
+                                    for: serving,
+                                    showUnit: true
                                 )
-                            } icon: {
-                                if serving == selected {
-                                    Image(systemName: "checkmark")
-                                }
-                            }
-                        }
+                        )
+                        .tag(serving as Serving?)
                     }
                 }
-            }
-            
-            if isEditingMealItem {
-                PickerRowView(
-                    title: mealType.rawValue,
-                    iconName: mealType.iconName,
-                    mealType: mealType,
-                    useRendering: true
-                ) {
-                    Picker("Meal Type", selection: $mealType) {
-                        ForEach(MealType.allCases, id: \.self) { meal in
-                            Label(meal.rawValue, systemImage: meal.iconName)
-                                .tag(meal)
-                        }
-                    }
-                }
-                .onChange(of: mealType) {
-                    amountFocused = false
+                .onChange(of: selected) {
+                    foodViewModel.updateServing(selected)
+                    amountFocused = nil
                     foodViewModel.normalizeAmount()
                 }
             }
-        } header: {
-            Text(foodViewModel.food.searchFoodName)
-                .font(.title)
-                .fontWeight(.bold)
-                .foregroundStyle(Color.primary)
-                .listRowInsets(
-                    EdgeInsets(top: 20, leading: 16, bottom: 16, trailing: 16)
-                )
         }
     }
     
-    private var nutrientActionSection: some View {
+    // MARK: - Nutrition Facts
+    private var nutritionFactsSection: some View {
         Section {
-            if isEditingMealItem {
-                HStack(spacing: 10) {
-                    ActionButtonView(
-                        title: "Remove",
-                        action: {
-                            foodViewModel.deleteMealItemFoodView()
+            NutrientValueSection(
+                nutrients: foodViewModel.nutrientValues,
+                isFoodView: true
+            )
+        } header: {
+            Text("Nutrition Facts")
+        }
+    }
+    
+    // MARK: - Toolbar
+    @ToolbarContentBuilder
+    private var foodViewToolbar: some ToolbarContent {
+        switch foodViewModel.viewMode {
+        case .fromSearchView:
+            if !foodViewModel.isLoading && foodViewModel.shouldShowToolbar {
+                ToolbarItem {
+                    Button(role: .confirm) {
+                        foodViewModel.triggerFoodAlertSearchView()
+                        
+                        Task {
+                            await foodViewModel.addMealItemFoodView(
+                                in: foodViewModel.mealType,
+                                for: foodViewModel.selectedDate
+                            )
+                            
                             dismiss()
-                        },
-                        color: .customRed
-                    )
-                    
-                    ActionButtonView(
-                        title: "Save",
-                        action: {
-                            Task {
-                                await foodViewModel
-                                    .updateMealItemFoodView(
-                                        for: foodViewModel.mainViewModel.date
-                                    )
-                                dismiss()
-                            }
-                        },
-                        isEnabled: foodViewModel.canAddFood
-                    )
+                        }
+                    } label: {
+                        Text("Log")
+                            .fontWeight(.medium)
+                    }
+                    .disabled(!foodViewModel.canAddFood)
                 }
-            } else {
-                HStack(spacing: 10) {
-                    ActionButtonView(
-                        title: "Add",
-                        action: {
-                            Task {
-                                await foodViewModel.addMealItemFoodView(
-                                    in: foodViewModel.mealType,
-                                    for: foodViewModel.mainViewModel.date
-                                )
-                                dismiss()
-                            }
-                        },
-                        isEnabled: foodViewModel.canAddFood
-                    )
-                    
-                    BookmarkButtonView(
+            }
+            
+        case .fromMainView:
+            if !foodViewModel.isLoading && foodViewModel.shouldShowToolbar {
+                ToolbarItem {
+                    Button(role: .confirm) {
+                        foodViewModel.updateMealItemFoodView()
+                        dismiss()
+                    }
+                    .disabled(!foodViewModel.canAddFood)
+                }
+            }
+            
+            if !foodViewModel.shouldShowToolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Close") {
+                        dismiss()
+                    }
+                }
+            }
+        }
+    }
+    
+    // MARK: - SafeArea
+    private var foodViewSafeArea: some View {
+        HStack {
+            if !foodViewModel.isLoading && foodViewModel.shouldShowToolbar {
+                switch foodViewModel.viewMode {
+                case .fromSearchView:
+                    ToolbarButtonView(
+                        icon: foodViewModel.isBookmarkFilled
+                        ? "bookmark.slash"
+                        : "bookmark",
                         action: {
                             Task {
                                 await foodViewModel.toggleBookmarkFoodView()
                             }
-                            
-                            if !foodViewModel.isBookmarkFilled {
-                                amountFocused = false
-                                foodViewModel.normalizeAmount()
-                            }
+                            amountFocused = nil
+                            foodViewModel.normalizeAmount()
                         },
-                        isFilled: foodViewModel.isBookmarkFilled
+                        focused: amountFocused == true
+                    )
+                    
+                case .fromMainView:
+                    ToolbarButtonView(
+                        icon: "trash",
+                        action: {
+                            foodViewModel.deleteMealItemFoodView()
+                            dismiss()
+                        },
+                        focused: amountFocused == true
                     )
                 }
             }
             
-            HStack {
-                ForEach(
-                    Array(foodViewModel.compactNutrientDetails.enumerated()),
-                    id: \.element.id
-                ) { index, nutrient in
-                    let intakePercentageText = foodViewModel.mainViewModel.canDisplayIntake()
-                    ? foodViewModel.mainViewModel
-                        .intakePercentage(for: nutrient.value)
-                    : nil
-                    
-                    CompactNutrientValueRow(
-                        nutrient: nutrient,
-                        intakePercentage: nutrient.type == .calories
-                        ? intakePercentageText
-                        : nil
-                    )
-                    
-                    if index < foodViewModel.compactNutrientDetails.count - 1 {
-                        Rectangle()
-                            .fill(Color.secondary.opacity(0.2))
-                            .frame(width: 1, height: 50)
-                    }
-                }
-            }
-            .padding(.top, 8)
-        }
-        .padding(.vertical, 8)
-        .listRowInsets(
-            EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16)
-        )
-        .listSectionMargins(.horizontal, 0)
-        .listRowBackground(Color.clear)
-        .listRowSeparator(.hidden)
-    }
-    
-    private var detailedInformationSection: some View {
-        NutrientValueSection(
-            nutrients: foodViewModel.nutrientValues,
-            isExpandable: nil,
-            useServing: true,
-            intakePercentage: foodViewModel.mainViewModel.canDisplayIntake()
-            ? foodViewModel.mainViewModel.intakePercentage(
-                for: foodViewModel.nutrientValues
-                    .first(where: { $0.type == .calories })?.value
-            )
-            : nil
-        )
-    }
-    
-    private var navigationTitleText: String {
-        isEditingMealItem
-        ? "Edit in Diary"
-        : "Add to \(foodViewModel.mealType.rawValue)"
-    }
-    
-    @ToolbarContentBuilder
-    private var foodViewToolbar: some ToolbarContent {
-        ToolbarItem(placement: .keyboard) {
-            KeyboardToolbarView(
-                done: {
-                    amountFocused = false
+            ToolbarButtonView(
+                action: {
+                    amountFocused = nil
                     foodViewModel.normalizeAmount()
-                }
+                },
+                alignment: .trailing,
+                focused: amountFocused == true
             )
+            .opacity(amountFocused == true ? 1 : 0)
+            .allowsHitTesting(amountFocused == true)
         }
     }
 }

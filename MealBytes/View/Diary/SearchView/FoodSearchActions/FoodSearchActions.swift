@@ -1,0 +1,107 @@
+//
+//  FoodSearchActions.swift
+//  MealBytes
+//
+//  Created by Vlad Posherstnik on 11.11.2026.
+//
+
+import SwiftUI
+
+struct FoodSearchActions: View {
+    @Bindable var searchViewModel: SearchViewModel
+    let food: Food
+    var isContextMenu: Bool = false
+    var isLeading: Bool = false
+    var isDestructive: Bool = false
+    
+    private var isBookmarked: Bool {
+        searchViewModel.isBookmarkedSearchView(food)
+    }
+    
+    var body: some View {
+        if isContextMenu {
+            if isBookmarked {
+                moveToMealTypeButton
+            }
+            bookmarkButton
+            
+            if canDelete {
+                Divider()
+                deleteItemsButton
+            }
+        } else if isLeading {
+            addToDiaryButton
+        } else {
+            bookmarkButton
+        }
+    }
+    
+    private var deleteItemsButton: some View {
+        Button(role: .destructive) {
+            Task {
+                await searchViewModel
+                    .deleteSearchViewItems(for: [food.searchFoodId])
+            }
+        }
+        .labelStyle(.titleAndIcon)
+    }
+    
+    private var addToDiaryButton: some View {
+        Button(
+            role: searchViewModel.isDestructiveAdd(for: food)
+            ? .destructive
+            : nil
+        ) {
+            searchViewModel.startAddMealItems(
+                for: [food],
+                on: searchViewModel.mainViewModel.date,
+                singleAdd: true,
+                onSuccess: {
+                    searchViewModel.triggerFoodAlert(delay: false)
+                }
+            )
+        } label: {
+            Label("Log", systemImage: "plus")
+        }
+        .tint(.accent)
+    }
+    
+    private var bookmarkButton: some View {
+        Button(role: isContextMenu ? nil : .destructive) {
+            searchViewModel.toggleBookmarkOptimistic(
+                for: food,
+                mealType: searchViewModel.selectedMealType
+            )
+        } label: {
+            Label(
+                isBookmarked ? "Unbookmark" : "Bookmark",
+                systemImage: isBookmarked ? "bookmark.slash" : "bookmark"
+            )
+        }
+        .tint(isContextMenu ? nil : .yellow)
+    }
+    
+    @ViewBuilder
+    private var moveToMealTypeButton: some View {
+        if isBookmarked {
+            Menu {
+                Picker(
+                    "Move to...",
+                    selection: searchViewModel.moveBookmarkBinding(for: food)
+                ) {
+                    ForEach(MealType.allCases, id: \.self) { meal in
+                        Text(meal.rawValue).tag(meal)
+                    }
+                }
+            } label: {
+                Label("Meal Type", systemImage: "fork.knife")
+            }
+        }
+    }
+    
+    private var canDelete: Bool {
+        isBookmarked || searchViewModel.historyFoods.contains {
+            $0.searchFoodId == food.searchFoodId
+        }
+    }
+}

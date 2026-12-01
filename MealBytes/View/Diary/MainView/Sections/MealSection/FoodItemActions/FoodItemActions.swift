@@ -1,0 +1,51 @@
+//
+//  FoodItemActions.swift
+//  MealBytes
+//
+//  Created by Vlad Posherstnik on 03.11.2026.
+//
+
+import SwiftUI
+
+struct FoodItemActions: View {
+    let mealItem: MealItem
+    let onDate: () -> Void
+    let onMove: (MealType) -> Void
+    let onDelete: () -> Void
+    
+    var body: some View {
+        dateButton
+        moveButton
+        Divider()
+        deleteButton
+    }
+    
+    private var dateButton: some View {
+        Button(action: onDate) {
+            Label("Date", systemImage: "calendar")
+        }
+    }
+    
+    private var moveButton: some View {
+        Menu {
+            Picker(
+                "Move to...",
+                selection: Binding(
+                    get: { mealItem.mealType },
+                    set: { onMove($0) }
+                )
+            ) {
+                ForEach(MealType.allCases, id: \.self) { meal in
+                    Text(meal.rawValue).tag(meal)
+                }
+            }
+        } label: {
+            Label("Meal Type", systemImage: "fork.knife")
+        }
+    }
+    
+    private var deleteButton: some View {
+        Button(role: .destructive, action: onDelete)
+            .labelStyle(.titleAndIcon)
+    }
+}

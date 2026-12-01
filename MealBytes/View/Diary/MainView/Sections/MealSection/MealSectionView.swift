@@ -8,37 +8,27 @@
 import SwiftUI
 
 struct MealSectionView: View {
+    var mainViewModel: MainViewModel
+    
     let mealType: MealType
-    let mealItems: [MealItem]
-    let mainViewModel: MainViewModel
     
     var body: some View {
-        let model = MealSectionModel(
+        let nutrients = mainViewModel.totalNutrients(for: mealType)
+        let kcal = mainViewModel.totalCalories(for: mealType)
+        let displayCalories = mainViewModel.energyUnit.fromKcal(kcal: kcal)
+        
+        MealHeaderView(
+            mainViewModel: mainViewModel,
             mealType: mealType,
             title: mealType.rawValue,
-            iconName: mealType.iconName,
-            calories: mainViewModel.totalNutrient(
-                .calories,
-                for: mealItems
-            ),
-            fat: mainViewModel.totalNutrient(
-                .fat,
-                for: mealItems
-            ),
-            protein: mainViewModel.totalNutrient(
-                .protein,
-                for: mealItems
-            ),
-            carbohydrate: mainViewModel.totalNutrient(
-                .carbohydrate,
-                for: mealItems
-            ),
-            foodItems: mealItems
-        )
-        
-        return MealSection(
-            mealSectionModel: model,
-            mainViewModel: mainViewModel
+            calories: displayCalories,
+            fat: nutrients.fat,
+            protein: nutrients.protein,
+            carbohydrate: nutrients.carbs
         )
     }
+}
+
+#Preview {
+    PreviewContentView.contentView
 }

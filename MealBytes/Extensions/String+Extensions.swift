@@ -8,39 +8,27 @@
 import SwiftUI
 
 extension String {
-    var sanitizedForDouble: String {
-        self.replacingOccurrences(of: ",", with: ".")
-    }
-    
-    var preparedForLocaleDecimal: String {
-        self.replacingOccurrences(of: ".", with: ",")
-    }
-    
     var trimmedLeadingZeros: String {
-        let cleaned = self.sanitizedForDouble
         let trimmed = self.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return "" }
         
-        guard let number = Double(cleaned) else {
-            return self
-        }
+        guard let number = trimmed.doubleValue else { return self }
         
-        if number == 0 && trimmed
-            .sanitizedForDouble
-            .preparedForLocaleDecimal
-            .allSatisfy({ $0 == "0" }) {
+        if number == 0 {
             return ""
         }
         
-        return number.truncatingRemainder(dividingBy: 1) == 0
-        ? String(Int(number))
-        : String(number)
+        let isInteger = number.truncatingRemainder(dividingBy: 1) == 0
+        return isInteger ? number
+            .asWhole(grouping: false) : number
+            .asDecimal(grouping: false)
     }
     
     func isValidNumericInput(in range: ClosedRange<Double>? = nil) -> Bool {
         let trimmed = self.trimmingCharacters(in: .whitespacesAndNewlines)
-        let sanitized = trimmed.sanitizedForDouble
+        guard !trimmed.isEmpty else { return false }
         
-        guard let value = Double(sanitized), value > 0 else {
+        guard let value = trimmed.doubleValue, value > 0 else {
             return false
         }
         
@@ -51,6 +39,24 @@ extension String {
         return true
     }
     
+    private static let decimalFormatter: NumberFormatter = {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.locale = .current
+        return formatter
+    }()
+    
+    var doubleValue: Double? {
+        Self.decimalFormatter.number(from: self)?.doubleValue
+    }
+    
+    // MARK: - Email
+    var isValidEmail: Bool {
+        let pattern = #"^[A-Z0-9a-z._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$"#
+        return range(of: pattern, options: .regularExpression) != nil
+    }
+    
+    // MARK: - Text
     func pluralized(for amount: Double) -> String {
         guard amount != 1 else { return self }
         

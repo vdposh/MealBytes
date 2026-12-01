@@ -13,23 +13,26 @@ struct NutrientValueProvider {
             let value: Double?
             switch type {
             case .calories: value = serving.calories
-            case .servingSize: value = serving.metricServingAmount
             case .fat: value = serving.fat
             case .saturatedFat: value = serving.saturatedFat
-            case .monounsaturatedFat: value = serving.monounsaturatedFat
+            case .transFat: value = serving.transFat
             case .polyunsaturatedFat: value = serving.polyunsaturatedFat
-            case .carbohydrate: value = serving.carbohydrate
-            case .sugar: value = serving.sugar
-            case .fiber: value = serving.fiber
-            case .protein: value = serving.protein
-            case .potassium: value = serving.potassium
-            case .sodium: value = serving.sodium
+            case .monounsaturatedFat: value = serving.monounsaturatedFat
             case .cholesterol: value = serving.cholesterol
+            case .sodium: value = serving.sodium
+            case .carbohydrate: value = serving.carbohydrate
+            case .fiber: value = serving.fiber
+            case .sugar: value = serving.sugar
+            case .addedSugars: value = serving.addedSugars
+            case .protein: value = serving.protein
+            case .vitaminD: value = serving.vitaminD
+            case .calcium: value = serving.calcium
+            case .iron: value = serving.iron
+            case .potassium: value = serving.potassium
+            case .servingSize: value = serving.metricServingAmount
             }
             
-            let unit = Formatter.Unit(
-                rawValue: type.unit(for: serving)
-            ) ?? .empty
+            let unit = type.unitType
             
             return NutrientValue(
                 type: type,
@@ -40,14 +43,20 @@ struct NutrientValueProvider {
         }
     }
     
-    func fromSummary(_ summary: [NutrientType: Double]) -> [NutrientValue] {
+    func fromSummary(
+        _ summary: [NutrientType: Double],
+        energyUnit: EnergyUnit
+    ) -> [NutrientValue] {
         NutrientType.allCases
             .filter { $0 != .servingSize }
             .map { type in
-                let value = summary[type] ?? 0
-                let unit = Formatter.Unit(
-                    rawValue: type.baseUnit
-                ) ?? .empty
+                let rawValue = summary[type] ?? 0
+                let value = type == .calories
+                ? energyUnit.fromKcal(kcal: rawValue)
+                : rawValue
+                let unit = type == .calories
+                ? energyUnit.unitNutrient
+                : type.unitType
                 
                 return NutrientValue(
                     type: type,
@@ -56,17 +65,6 @@ struct NutrientValueProvider {
                     unit: unit
                 )
             }
-    }
-    
-    func placeholderMacros() -> [NutrientValue] {
-        [.calories, .fat, .carbohydrate, .protein].map { type in
-            NutrientValue(
-                type: type,
-                value: nil,
-                isSubValue: false,
-                unit: .empty
-            )
-        }
     }
 }
 

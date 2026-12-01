@@ -8,14 +8,25 @@
 import SwiftUI
 
 struct RegisterView: View {
-    @StateObject private var registerViewModel = RegisterViewModel()
+    @FocusState private var registerFocus: RegisterField?
+    @State private var registerViewModel = RegisterViewModel()
     
     var body: some View {
         registerViewContentBody
             .navigationTitle("Create account")
             .navigationBarTitleDisplayMode(.inline)
-            .alert(isPresented: $registerViewModel.showAlert) {
-                registerViewModel.getAlert()
+            .toolbar {
+                registerViewToolbar
+            }
+            .alert(
+                registerViewModel.alertTitle,
+                isPresented: $registerViewModel.showAlert
+            ) {
+            } message: {
+                Text(registerViewModel.alertMessage)
+            }
+            .task {
+                registerFocus = .email
             }
     }
     
@@ -23,52 +34,87 @@ struct RegisterView: View {
         Form {
             Section {
                 LoginTextFieldView(
-                    text: $registerViewModel.email
+                    text: $registerViewModel.email,
+                    focus: $registerFocus,
+                    focusCase: .email,
+                    textContentType: .emailAddress,
+                    onSubmit: {
+                        registerFocus = .password
+                    }
                 )
-                .textContentType(.emailAddress)
                 
                 SecureFieldView(
-                    text: $registerViewModel.password
+                    text: $registerViewModel.password,
+                    focus: $registerFocus,
+                    focusCase: .password,
+                    textContentType: .newPassword,
+                    submitLabel: .next,
+                    onSubmit: {
+                        registerFocus = .confirmPassword
+                    }
                 )
                 
                 SecureFieldView(
                     text: $registerViewModel.confirmPassword,
-                    placeholder: "Confirm Password"
+                    focus: $registerFocus,
+                    focusCase: .confirmPassword,
+                    placeholder: "Confirm Password",
+                    textContentType: .newPassword,
+                    onSubmit: {
+                        Task {
+                            await registerViewModel.signUp()
+                        }
+                    }
                 )
             } footer: {
-                VStack(spacing: 20) {
-                    registerStateContent
-                    
-                    Text("To register, provide a valid email address and create a password that is at least 6 characters long. Once done, you'll receive a verification email.")
-                }
-                .padding(.vertical)
+                Text(
+                    "Enter email and create a password (min 6 characters). A verification email will be sent."
+                )
             }
         }
-        .scrollIndicators(.hidden)
+        .disabled(registerViewModel.registerState == .loading)
     }
     
-    @ViewBuilder
-    private var registerStateContent: some View {
-        switch registerViewModel.registerState {
-        case .loading:
-            LoadingView(showFrame: true)
-            
-        case .resend:
-            if registerViewModel.showResendOptions {
-                ResendEmailView(registerViewModel: registerViewModel)
-            }
-            
-        case .register:
-            ActionButtonView(
-                title: "Register",
-                action: {
+    @ToolbarContentBuilder
+    private var registerViewToolbar: some ToolbarContent {
+        ToolbarItem(placement: .confirmationAction) {
+            switch registerViewModel.registerState {
+            case .loading:
+                ProgressView()
+                
+            case .resend:
+                if registerViewModel.isResendEnabled {
+                    Button(role: .confirm) {
+                        Task {
+                            await registerViewModel.resendEmailVerification()
+                        }
+                    } label: {
+                        Text("Resend")
+                            .fontWeight(.medium)
+                            .foregroundStyle(.white)
+                    }
+                    .disabled(registerViewModel.isRegisterLoading)
+                } else {
+                    Text(registerViewModel.timerText)
+                        .fontWeight(.medium)
+                        .frame(width: 65)
+                }
+                
+            case .register:
+                Button(role: .confirm) {
                     Task {
                         await registerViewModel.signUp()
                     }
-                },
-                isEnabled: registerViewModel.isRegisterEnabled()
-            )
+                }
+                .disabled(!registerViewModel.isRegisterEnabled())
+            }
         }
+    }
+    
+    enum RegisterField: Hashable {
+        case email
+        case password
+        case confirmPassword
     }
 }
 
@@ -77,7 +123,9 @@ struct RegisterView: View {
 }
 
 #Preview {
-    RegisterView()
+    NavigationStack {
+        RegisterView()
+    }
 }
 
 #Preview {

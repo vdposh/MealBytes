@@ -8,18 +8,22 @@
 import SwiftUI
 
 struct LoginView: View {
-//    @EnvironmentObject var themeManager: ThemeManager
-    @ObservedObject var loginViewModel: LoginViewModel
+    @FocusState private var loginFocus: LoginField?
+    @Bindable var loginViewModel: LoginViewModel
     
     var body: some View {
         loginViewContentBody
             .navigationTitle("Sign in")
             .navigationBarTitleDisplayMode(.inline)
-//            .toolbar {
-//                loginViewToolbar
-//            }
-            .alert(isPresented: $loginViewModel.showAlert) {
-                loginViewModel.getLoginErrorAlert()
+            .toolbar {
+                loginViewToolbar
+            }
+            .alert(
+                loginViewModel.signInAlertTitle,
+                isPresented: $loginViewModel.showAlert
+            ) {
+            } message: {
+                Text(loginViewModel.signInAlertMessage)
             }
     }
     
@@ -27,49 +31,62 @@ struct LoginView: View {
         Form {
             Section {
                 LoginTextFieldView(
-                    text: $loginViewModel.email
+                    text: $loginViewModel.email,
+                    focus: $loginFocus,
+                    focusCase: .email,
+                    onSubmit: {
+                        loginFocus = .password
+                    }
                 )
                 
                 SecureFieldView(
-                    text: $loginViewModel.password
-                )
-            } footer: {
-                VStack(spacing: 20) {
-                    ActionButtonView(
-                        title: "Login",
-                        action: {
-                            Task {
-                                await loginViewModel.signIn()
-                            }
-                        },
-                        isEnabled: loginViewModel.isLoginEnabled()
-                    )
-                    
-                    VStack(spacing: 10) {
-                        HStack(spacing: 5) {
-                            Text("Don't have a MealBytes account?")
-                            
-                            NavigationLink("Sign up") {
-                                RegisterView()
-                            }
-                            .fontWeight(.semibold)
-                        }
-                        
-                        HStack(spacing: 5) {
-                            Text("Forgot the password?")
-                            
-                            NavigationLink("Reset") {
-                                ResetView()
-                            }
-                            .fontWeight(.semibold)
+                    text: $loginViewModel.password,
+                    focus: $loginFocus,
+                    focusCase: .password,
+                    onSubmit: {
+                        Task {
+                            await loginViewModel.signIn()
                         }
                     }
-                    .font(.footnote)
+                )
+            }
+            
+            Section {
+                NavigationLink("Create Account") {
+                    RegisterView()
                 }
-                .padding(.vertical)
+                
+                NavigationLink("Forgot Password") {
+                    ResetView()
+                }
             }
         }
-        .scrollIndicators(.hidden)
+        .disabled(loginViewModel.isSignIn)
+    }
+    
+    @ToolbarContentBuilder
+    private var loginViewToolbar: some ToolbarContent {
+        ToolbarItem(placement: .confirmationAction) {
+            if loginViewModel.isSignIn {
+                ProgressView()
+            } else {
+                Button(role: .confirm) {
+                    Task {
+                        await loginViewModel.signIn()
+                    }
+                } label: {
+                    Text("Login")
+                        .fontWeight(.medium)
+                        .foregroundStyle(.white)
+                }
+                .disabled(!loginViewModel.isLoginEnabled())
+            }
+        }
+    }
+    
+    enum LoginField: Hashable {
+        case email
+        case password
     }
 }
 

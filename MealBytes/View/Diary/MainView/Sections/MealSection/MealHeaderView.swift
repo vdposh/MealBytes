@@ -8,134 +8,182 @@
 import SwiftUI
 
 struct MealHeaderView: View {
+    @Bindable var mainViewModel: MainViewModel
+    
     let mealType: MealType
     let title: String
-    let iconName: String
     let calories: Double
     let fat: Double
     let protein: Double
     let carbohydrate: Double
-    @ObservedObject var mainViewModel: MainViewModel
+    
+    private let formatter = FoodListFormatter()
+    
+    private var formattedFoodList: String {
+        let items = mainViewModel.filteredItems(for: mealType)
+        let uniqueFoodNames = items.map { $0.foodName }.uniqueOrdered()
+        
+        return formatter.format(foodNames: uniqueFoodNames)
+    }
     
     var body: some View {
         Section {
-            Button {
-                mainViewModel.selectedMealType = mealType
-                mainViewModel.searchViewModel.loadingBookmarks()
-                
-                Task {
-                    await mainViewModel.searchViewModel
-                        .loadBookmarksSearchView(for: mealType)
-                }
-            } label: {
-                HStack(spacing: 10) {
-                    VStack(spacing: 15) {
-                        HStack {
-                            Label {
-                                Text(title)
-                                    .fontWeight(.medium)
-                                    .foregroundStyle(Color.primary)
-                                    .frame(
-                                        maxWidth: .infinity,
-                                        alignment: .leading
-                                    )
-                            } icon: {
-                                Image(systemName: mealType.iconName)
-                                    .foregroundStyle(
-                                        mealType.foregroundStyle.0,
-                                        mealType.foregroundStyle.1
-                                    )
-                                    .symbolRenderingMode(
-                                        mealType.renderingMode
-                                    )
-                                    .symbolColorRenderingMode(.gradient)
-                            }
-                            .labelIconToTitleSpacing(10)
-                            
-                            if mainViewModel
-                                .hasMealItemsForMealType(
-                                    for: mealType,
-                                    on: mainViewModel.date
-                                ) {
-                                Text(mainViewModel.formattedCalories(calories))
-                                    .layoutPriority(1)
-                                    .font(.callout)
-                                    .fontWeight(.medium)
-                                    .foregroundStyle(Color.primary)
-                            }
-                        }
-                        .lineLimit(1)
-                        
-                        if mainViewModel
-                            .hasMealItemsForMealType(
-                                for: mealType,
-                                on: mainViewModel.date
-                            ) {
-                            NutrientSummaryRow(
-                                fat: fat,
-                                carbohydrate: carbohydrate,
-                                protein: protein,
-                                calories: calories,
-                                mainViewModel: mainViewModel
-                            )
-                        }
-                    }
-                    
-                    Image(systemName: "plus")
-                        .fontWeight(.bold)
-                        .foregroundStyle(.accent)
-                        .symbolColorRenderingMode(.gradient)
+            if !mainViewModel.isEditingActive {
+                addFood
+            }
+            foodItemsList
+        } header: {
+            headerContent
+        }
+        .transaction { $0.animation = nil }
+        .headerProminence(.increased)
+        .alert(
+            mainViewModel.clearMealTypeAlertTitle,
+            isPresented: $mainViewModel.showClearMealTypeAlert
+        ) {
+            Button(mainViewModel.deleteAllAlertTitle, role: .destructive) {
+                if let mealType = mainViewModel.mealTypeToClear {
+                    mainViewModel.clearMealType(mealType)
+                    mainViewModel.mealTypeToClear = nil
                 }
             }
-            .transaction { $0.animation = nil }
-            
-            let filteredItems = mainViewModel.filteredMealItems(
-                for: mealType,
-                on: mainViewModel.date
-            )
-            
-            if mainViewModel.expandedSections[mealType] == true {
-                if !filteredItems.isEmpty {
-                    ForEach(filteredItems, id: \.id) { item in
-                        FoodItemRow(
-                            mealItem: item,
-                            mealType: mealType,
-                            mainViewModel: mainViewModel
-                        )
-                        .swipeActions(allowsFullSwipe: false) {
-                            Button(
-                                "Delete",
-                                systemImage: "trash",
-                                role: mainViewModel
-                                    .deletionButtonRole(for: mealType)
-                            ) {
-                                mainViewModel.deleteMealItemMainView(
-                                    with: item.id,
-                                    for: mealType
-                                )
-                            }
-                            .tint(.red)
-                        }
-                    }
+        } message: {
+            Text(mainViewModel.clearMealTypeAlertMessage)
+        }
+    }
+    
+    // MARK: - Add Food
+    @ViewBuilder
+    private var addFood: some View {
+        let isExpanded = mainViewModel.isExpanded(for: mealType)
+        let hasItems = mainViewModel.hasItems(for: mealType)
+        
+        Button {
+            if isExpanded {
+                mainViewModel.navigateToSearch(for: mealType)
+            } else {
+                withAnimation {
+                    mainViewModel.expandedSections[mealType]?.toggle()
                 }
             }
-            
-            if !filteredItems.isEmpty {
-                ShowHideButtonView(
-                    isExpanded: Binding(
-                        get: {
-                            mainViewModel
-                                .expandedSections[mealType] ?? false
-                        },
-                        set: {
-                            mainViewModel
-                                .expandedSections[mealType] = $0
-                        }
-                    )
-                )
+        } label: {
+            if isExpanded || !hasItems {
+                addText
+            } else {
+                collapsedContent
             }
         }
-        .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+        .listRowInsets(.trailing, 0)
+    }
+    
+    private var addText: some View {
+        Text("Log Food")
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .trailing) {
+                if mainViewModel.hasItems(for: mealType) {
+                    Menu {
+                        Button(
+                            mainViewModel.selectButtonTitle,
+                            systemImage: "checkmark.circle"
+                        ) {
+                            mainViewModel.requestEditMode(for: mealType)
+                        }
+                        
+                        Divider()
+                        
+                        Button(
+                            mainViewModel.clearMealTypeAlertTitle,
+                            systemImage: "trash",
+                            role: .destructive
+                        ) {
+                            mainViewModel.mealTypeToClear = mealType
+                            mainViewModel.showClearMealTypeAlert = true
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis")
+                            .font(.headline)
+                            .foregroundStyle(Color.secondary)
+                            .padding()
+                            .padding(.trailing, 2)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+    }
+    
+    private var collapsedContent: some View {
+        VStack(alignment: .leading) {
+            Text(mainViewModel.entryCountText(for: mealType))
+                .fontWeight(.semibold)
+                .foregroundStyle(Color.primary)
+            
+            Text(formattedFoodList)
+                .foregroundStyle(Color.secondary)
+        }
+        .font(.subheadline)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.trailing)
+    }
+    
+    // MARK: - Food Items
+    @ViewBuilder
+    private var foodItemsList: some View {
+        if mainViewModel.isExpanded(for: mealType) {
+            let items = mainViewModel.filteredItems(for: mealType)
+            
+            ForEach(items, id: \.id) { item in
+                foodRow(for: item)
+            }
+        }
+    }
+    
+    @ViewBuilder
+    private func foodRow(for item: MealItem) -> some View {
+        let deleteItem = {
+            mainViewModel.deleteMealItemMainView(
+                with: item.id,
+                for: mealType,
+                on: nil
+            )
+        }
+        
+        FoodItemRow(
+            mealItem: item,
+            mealType: mealType,
+            isEditingActive: mainViewModel.isEditingActive,
+            energyUnit: mainViewModel.energyUnit,
+            formattedText: mainViewModel.formattedMealText(for: item),
+            onSelect: { mainViewModel.selectedFoodItem = item },
+            onDate: { mainViewModel.prepareDateMove(for: item) },
+            onMove: { mainViewModel.moveMealItem(item, to: $0) },
+            onDelete: deleteItem
+        )
+        .swipeActions {
+            Button(role: .destructive, action: deleteItem)
+                .labelStyle(.titleAndIcon)
+        }
+    }
+    
+    // MARK: - Header
+    @ViewBuilder
+    private var headerContent: some View {
+        let hasItems = mainViewModel.hasItems(for: mealType)
+        
+        if !mainViewModel.isEditingActive || hasItems {
+            HeaderButtonView(
+                title: title,
+                calories: calories,
+                fat: fat,
+                carbs: carbohydrate,
+                protein: protein,
+                hasItems: hasItems && !mainViewModel.isEditingActive,
+                isExpanded: mainViewModel.isExpanded(for: mealType),
+                showNutrients: true
+            ) {
+                mainViewModel.expandedSections[mealType]?.toggle()
+            }
+        }
     }
 }
 

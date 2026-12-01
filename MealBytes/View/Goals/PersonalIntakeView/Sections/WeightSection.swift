@@ -1,0 +1,43 @@
+//
+//  WeightSection.swift
+//  MealBytes
+//
+//  Created by Vlad Posherstnik on 27/03/2025.
+//
+
+import SwiftUI
+
+struct WeightSection: View {
+    @Bindable var personalIntakeViewModel: PersonalIntakeViewModel
+    
+    var body: some View {
+        CollapsibleRow(
+            title: "Weight",
+            value: personalIntakeViewModel.weightText,
+            isExpanded: personalIntakeViewModel.isExpandedWeight,
+            onToggle: {
+                personalIntakeViewModel.toggleSection(.weight)
+            }
+        ) {
+            WheelPickerRow(
+                text: $personalIntakeViewModel.weight,
+                selectedUnit: $personalIntakeViewModel.selectedWeightUnit,
+                integerRange: { unit in
+                    unit == .kg ? 30...200 : 66...440
+                },
+                minValue: { unit in
+                    unit == .kg ? 30 : 66
+                }
+            )
+        }
+    }
+}
+
+enum WeightUnit: String, CaseIterable, Equatable {
+    case kg = "kg"
+    case lbs = "lbs"
+}
+
+#Preview {
+    PreviewGoalsView.goalsView
+}

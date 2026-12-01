@@ -11,7 +11,7 @@ struct PickerRowView<MenuContent: View>: View {
     let title: String
     let iconName: String
     let mealType: MealType
-    let useRendering: Bool
+    @Environment(\.colorScheme) var colorScheme
     @ViewBuilder let menuContent: () -> MenuContent
     
     var body: some View {
@@ -19,37 +19,21 @@ struct PickerRowView<MenuContent: View>: View {
             Label {
                 Text(title)
             } icon: {
-                if useRendering {
-                    Image(systemName: iconName)
-                        .foregroundStyle(
-                            mealType.foregroundStyle.0,
-                            mealType.foregroundStyle.1
-                        )
-                        .symbolColorRenderingMode(.gradient)
-                        .symbolRenderingMode(mealType.renderingMode)
-                } else {
-                    Image(systemName: iconName)
-                        .foregroundStyle(.customGray)
-                        .symbolColorRenderingMode(.gradient)
-                }
+                Image(systemName: iconName)
+                    .foregroundStyle(.customGray)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            
-            Color.clear
-                .frame(width: 30)
-        }
-        .overlay(alignment: .trailing) {
-            Menu(content: menuContent) {
-                ZStack {
-                    Circle()
-                        .fill(Color.accent.opacity(0.2).gradient)
-                        .frame(width: 30, height: 30)
+            .overlay(alignment: .trailing) {
+                Menu {
+                    menuContent()
+                } label: {
                     Image(systemName: "ellipsis")
-                        .foregroundStyle(.accent)
-                        .symbolColorRenderingMode(.gradient)
+                        .foregroundStyle(Color.secondary)
+                        .padding(.vertical)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
         }
     }
 }

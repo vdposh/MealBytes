@@ -6,42 +6,43 @@
 //
 
 import SwiftUI
-import Combine
-import FirebaseCore
+import Observation
+import OSLog
 
-final class FoodViewModel: ObservableObject {
-    @Published var selectedServing: Serving?
-    @Published var amount: String = ""
-    @Published var originalAmount: String = ""
-    @Published var appError: AppError?
-    @Published var unit: MeasurementUnit = .grams
-    @Published var isLoading: Bool = true
-    @Published var isError: Bool = false
-    @Published var isBookmarkFilled: Bool = false
-    @Published var hasLoadedDetails = false
-    @Published var foodDetail: FoodDetail? {
+@Observable
+final class FoodViewModel {
+    var selectedServing: Serving?
+    var appError: AppError?
+    var selectedDate: Date
+    var amount: String = ""
+    var originalAmount: String = ""
+    var isLoading: Bool = true
+    var isError: Bool = false
+    var isBookmarkFilled: Bool = false
+    var hasLoadedDetails = false
+    var showDatePicker: Bool = false
+    var foodDetail: FoodDetail? {
         didSet {
             self.selectedServing = nil
         }
     }
     
-    private let formatter = Formatter()
-    private let originalMealType: MealType
-    private let originalCreatedAt: Date
-    private let originalMealItemId: UUID
-    private let initialMeasurementDescription: String
-    private let isEditingMealItem: Bool
-    private var didChangeMealType: Bool {
-        mealType != originalMealType
-    }
+    @ObservationIgnored private let originalMealType: MealType
+    @ObservationIgnored private let originalCreatedAt: Date
+    @ObservationIgnored private let originalDate: Date
+    @ObservationIgnored private let originalMealItemId: UUID
+    @ObservationIgnored private let initialMeasurementDescription: String
+    @ObservationIgnored private let isEditingMealItem: Bool
     
     let food: Food
     var mealType: MealType
     
-    private let fatSecretManager: FatSecretManagerProtocol = FatSecretManager()
-    private let firestore: FirebaseFirestoreProtocol = FirebaseFirestore()
-    private let searchViewModel: SearchViewModelProtocol
-    let mainViewModel: MainViewModelProtocol
+    @ObservationIgnored private let fatSecretManager:
+    FatSecretManagerProtocol = FatSecretManager()
+    @ObservationIgnored private let firestore:
+    FirebaseFirestoreProtocol = FirebaseFirestore()
+    @ObservationIgnored private var searchViewModel: SearchViewModelProtocol
+    @ObservationIgnored let mainViewModel: MainViewModelProtocol
     
     init(
         food: Food,
@@ -52,23 +53,21 @@ final class FoodViewModel: ObservableObject {
         initialMeasurementDescription: String = "",
         isEditingMealItem: Bool = false,
         originalCreatedAt: Date = Date(),
-        originalMealItemId: UUID? = nil
+        originalMealItemId: UUID? = nil,
+        originalDate: Date? = nil
     ) {
-        let roundedAmount = Formatter().formattedValue(
-            Double(initialAmount),
-            unit: .empty,
-            alwaysRoundUp: false
-        )
         self.food = food
+        self.selectedDate = originalDate ?? mainViewModel.date
         self.mealType = mealType
         self.originalMealType = mealType
         self.searchViewModel = searchViewModel
         self.mainViewModel = mainViewModel
-        self.amount = roundedAmount
+        self.amount = initialAmount
         self.initialMeasurementDescription = initialMeasurementDescription
         self.isEditingMealItem = isEditingMealItem
         self.originalCreatedAt = originalCreatedAt
         self.originalMealItemId = originalMealItemId ?? UUID()
+        self.originalDate = originalDate ?? mainViewModel.date
     }
     
     // MARK: - Fetch Food Details
@@ -78,55 +77,50 @@ final class FoodViewModel: ObservableObject {
         
         await searchViewModel.loadBookmarksSearchView(for: mealType)
         
-        self.isBookmarkFilled = searchViewModel.isBookmarkedSearchView(food)
-        
         do {
             let fetchedFoodDetail = try await fatSecretManager
                 .fetchFoodDetails(foodId: food.searchFoodId)
             
             self.foodDetail = fetchedFoodDetail
             
-            switch fetchedFoodDetail.servings.serving.first(
-                where: {
-                    $0.measurementDescription == initialMeasurementDescription
-                }
-            ) {
-            case let matchingServing?:
-                self.selectedServing = matchingServing
-            default:
-                self.selectedServing = fetchedFoodDetail.servings.serving.first
-            }
-            
-            if !isEditingMealItem {
-                setAmount(for: selectedServing)
-            }
-            
-            if isBookmarkFilled, !isEditingMealItem {
-                if let metadata = try await firestore.loadBookmarkMetadata(
-                    for: food.searchFoodId,
-                    foodName: food.searchFoodName,
-                    mealType: mealType
+            if isEditingMealItem {
+                let servingDescription = initialMeasurementDescription
+                
+                if let serving = fetchedFoodDetail.servings.serving.first(
+                    where: { $0.measurementDescription == servingDescription }
                 ) {
-                    amount = metadata.amount
-                    
-                    if let serving = fetchedFoodDetail.servings.serving.first(
-                        where: {
-                            $0.measurementDescription == metadata
-                                .servingDescription
-                        }
-                    ) {
-                        selectedServing = serving
-                    }
+                    selectedServing = serving
+                } else {
+                    selectedServing = fetchedFoodDetail.servings.serving.first
+                }
+            } else {
+                let metadata = searchViewModel
+                    .foodMetadataDict[food.searchFoodId]
+                let servingDescription = metadata?
+                    .servingDescription ?? initialMeasurementDescription
+                
+                if let metadata, let value = Double(metadata.amount) {
+                    amount = value.asDecimal(grouping: false)
+                }
+                
+                if let serving = fetchedFoodDetail.servings.serving.first(
+                    where: { $0.measurementDescription == servingDescription }
+                ) {
+                    selectedServing = serving
+                } else {
+                    selectedServing = fetchedFoodDetail.servings.serving.first
+                }
+                
+                if metadata == nil {
+                    setAmount(for: selectedServing)
                 }
             }
-        } catch {
-            switch error {
-            case let appError as AppError:
-                self.appError = appError
-            default:
-                self.appError = .networkRefresh
-            }
             
+            self.isBookmarkFilled = searchViewModel
+                .isBookmarkedSearchView(food)
+            
+        } catch {
+            self.appError = error as? AppError ?? .networkRefresh
             isError = true
         }
         
@@ -144,20 +138,16 @@ final class FoodViewModel: ObservableObject {
     
     // MARK: - Add Food Item
     func addMealItemFoodView(in section: MealType, for date: Date) async {
-        let nutrients = nutrientValues.reduce(
-            into: [NutrientType: Double]()
-        ) {
-            result, detail in
-            result[detail.type] = detail.value
-        }
+        let nutrients = storageNutrients
         let newItem = MealItem(
             foodId: food.searchFoodId,
             foodName: food.searchFoodName,
-            portionUnit: selectedServing?.metricServingUnit ?? "",
+            portionUnit: selectedServing?.portionUnit ?? "",
             nutrients: nutrients,
             measurementDescription:
                 selectedServing?.measurementDescription ?? "",
-            amount: Double(amount.sanitizedForDouble) ?? 0,
+            metricServingUnit: selectedServing?.metricServingUnit ?? "",
+            amount: amount.doubleValue ?? 0,
             date: date, mealType: mealType
         )
         
@@ -168,98 +158,67 @@ final class FoodViewModel: ObservableObject {
         do {
             try await firestore.addMealItemFirestore(newItem)
             
-            if isBookmarkFilled {
-                let metadata = BookmarkMetadata(
-                    foodId: food.searchFoodId,
-                    foodName: food.searchFoodName,
-                    mealType: mealType,
-                    amount: amount,
-                    servingDescription: selectedServing?
-                        .measurementDescription ?? ""
+            await searchViewModel.addToHistory(food, for: mealType)
+            
+            if let selectedServing {
+                let metadata = makeFoodMetadata(
+                    from: selectedServing,
+                    amount: amount
                 )
                 
-                try await firestore.saveBookmarkMetadata(
-                    metadata,
-                    for: mealType
-                )
+                try await firestore
+                    .saveFoodMetadata(metadata, for: mealType)
+                
+                await MainActor.run {
+                    searchViewModel
+                        .updateMetadata(metadata, for: mealType)
+                }
             }
+            
         } catch {
             await MainActor.run {
                 appError = .network
             }
         }
-        
-        mainViewModel.triggerFoodAlert()
+    }
+    
+    func triggerFoodAlertSearchView() {
+        searchViewModel.triggerFoodAlert(delay: true)
     }
     
     // MARK: - Update Food Item
-    func updateMealItemFoodView(for date: Date) async {
+    func updateMealItemFoodView() {
         guard let selectedServing else { return }
         
-        let createdAt = didChangeMealType ? Date() : originalCreatedAt
         let updatedMealItem = MealItem(
             id: originalMealItemId,
             foodId: food.searchFoodId,
             foodName: food.searchFoodName,
-            portionUnit: selectedServing.metricServingUnit,
-            nutrients: nutrientValues.reduce(into: [NutrientType: Double]()) {
-                result, detail in result[detail.type] = detail.value
-            },
+            portionUnit: selectedServing.portionUnit,
+            nutrients: storageNutrients,
             measurementDescription: selectedServing.measurementDescription,
-            amount: Double(amount.sanitizedForDouble) ?? 0,
-            date: date,
+            metricServingUnit: selectedServing.metricServingUnit,
+            amount: amount.doubleValue ?? 0,
+            date: selectedDate,
             mealType: mealType,
-            createdAt: createdAt
+            createdAt: mealType == originalMealType
+            ? originalCreatedAt
+            : Date()
         )
         
-        do {
-            if originalMealType == mealType {
-                await MainActor.run {
-                    mainViewModel.updateMealItemMainView(
-                        updatedMealItem,
-                        for: mealType,
-                        on: date
-                    )
-                }
-                
+        mainViewModel.updateMealItemMainView(
+            updatedMealItem,
+            from: originalMealType,
+            on: originalDate
+        )
+        
+        Task {
+            do {
                 try await firestore.updateMealItemFirestore(updatedMealItem)
-            } else {
-                await MainActor.run {
-                    mainViewModel.deleteMealItemMainView(
-                        with: originalMealItemId,
-                        for: originalMealType
-                    )
-                }
-                
-                if mainViewModel.filteredMealItems(
-                    for: originalMealType,
-                    on: date
-                ).isEmpty {
-                    await MainActor.run {
-                        mainViewModel.collapseSection(
-                            for: originalMealType,
-                            to: false
-                        )
-                    }
-                }
-                
-                await MainActor.run {
-                    mainViewModel.addMealItemMainView(
-                        updatedMealItem,
-                        to: mealType,
-                        for: date
-                    )
-                    mainViewModel.collapseSection(
-                        for: originalMealType,
-                        to: true
-                    )
-                }
-                
-                try await firestore.updateMealItemFirestore(updatedMealItem)
-            }
-        } catch {
-            await MainActor.run {
-                appError = .network
+            } catch {
+                Logger.main.error(
+                    "updateMealItemFoodView failed: \(error.localizedDescription)"
+                )
             }
         }
     }
@@ -268,7 +227,9 @@ final class FoodViewModel: ObservableObject {
     func deleteMealItemFoodView() {
         mainViewModel.deleteMealItemMainView(
             with: originalMealItemId,
-            for: originalMealType
+            for: originalMealType,
+            on: originalDate,
+            animated: false
         )
     }
     
@@ -278,21 +239,31 @@ final class FoodViewModel: ObservableObject {
             isBookmarkFilled.toggle()
         }
         
-        await searchViewModel.toggleBookmarkSearchView(for: food)
+        await searchViewModel.toggleBookmarkSearchView(
+            for: food,
+            mealType: mealType,
+            animated: false
+        )
         
         guard isBookmarkFilled,
               let selectedServing else { return }
         
-        let metadata = BookmarkMetadata(
-            foodId: food.searchFoodId,
-            foodName: food.searchFoodName,
-            mealType: mealType,
-            amount: amount,
-            servingDescription: selectedServing.measurementDescription
+        let metadata = makeFoodMetadata(
+            from: selectedServing,
+            amount: amount
         )
         
+        await MainActor.run {
+            searchViewModel.updateMetadata(metadata, for: mealType)
+        }
+        
         do {
-            try await firestore.saveBookmarkMetadata(metadata, for: mealType)
+            try await firestore.saveFoodMetadata(metadata, for: mealType)
+            
+            await MainActor.run {
+                searchViewModel
+                    .foodMetadataDict[food.searchFoodId] = metadata
+            }
         } catch {
             await MainActor.run {
                 appError = .network
@@ -300,11 +271,44 @@ final class FoodViewModel: ObservableObject {
         }
     }
     
+    func updateBookmarkState() {
+        isBookmarkFilled = searchViewModel.isBookmarked(food, for: mealType)
+    }
+    
+    // MARK: - Metadata
+    private func makeFoodMetadata(
+        from serving: Serving,
+        amount: String
+    ) -> FoodMetadata {
+        let adjusted = getAdjustedNutrientsForStorage()
+        
+        return FoodMetadata(
+            foodId: food.searchFoodId,
+            foodName: food.searchFoodName,
+            mealType: mealType,
+            amount: String(amount.doubleValue ?? 0),
+            servingDescription: serving.measurementDescription,
+            calories: adjusted.calories,
+            fat: adjusted.fat,
+            carbs: adjusted.carbs,
+            protein: adjusted.protein,
+            formattedText: formattedMealText(for: serving, amount: amount),
+            measurementDescription: serving.measurementDescription,
+            metricServingAmount: serving.metricServingAmount,
+            metricServingUnit: serving.metricServingUnit,
+            nutrients: storageNutrients
+        )
+    }
+    
+    // MARK: - Change MealType
+    func updateMealType(_ newMealType: MealType) {
+        mealType = newMealType
+        updateBookmarkState()
+    }
+    
     // MARK: - Serving Selection and Amount Setting
     func updateServing(_ serving: Serving) {
         self.selectedServing = serving
-        self.unit = serving.measurementUnit
-        
         setAmount(for: serving)
     }
     
@@ -327,13 +331,13 @@ final class FoodViewModel: ObservableObject {
         showUnit: Bool = false
     ) -> String {
         let metricUnit = serving.metricServingUnit
-        let metricAmountFormatted = formatter.formattedValue(
-            serving.metricServingAmount,
-            unit: .empty
-        )
+        let metricAmountFormatted = serving.metricServingAmount.asDecimal()
         var description = serving.measurementDescription
         
         if serving.isMetricMeasurement {
+            if description == UnitNutrients.g.rawValue {
+                return CountedNoun.gram.forms.plural
+            }
             return description
         }
         
@@ -345,21 +349,37 @@ final class FoodViewModel: ObservableObject {
             description.replaceSubrange(range, with: "serving")
         }
         
-        return showUnit
-        ? "\(description) (\(metricAmountFormatted) \(metricUnit))"
-        : "\(description)"
+        if showUnit && serving.metricServingAmount > 0 {
+            return "\(description) (\(metricAmountFormatted) \(metricUnit))"
+        }
+        
+        return description
+    }
+    
+    func formattedMealText(for serving: Serving, amount: String) -> String {
+        FormatterMealText.format(
+            amountValue: amount.doubleValue ?? 0,
+            measurement: serving.measurementDescription,
+            servingSize: serving.metricServingAmount,
+            unit: serving.metricServingUnit
+        )
     }
     
     // MARK: - Button States
     var canAddFood: Bool {
-        amount.isValidNumericInput()
+        selectedServing != nil && isAmountValid
+    }
+    
+    private var isAmountValid: Bool {
+        let normalized = amount.trimmedLeadingZeros
+        return normalized.isValidNumericInput()
     }
     
     // MARK: - Nutrient Calculation
     private func calculateSelectedAmountValue() -> Double {
-        guard let selectedServing, canAddFood else { return 0 }
+        guard let selectedServing, isAmountValid else { return 0 }
         
-        let amountValue = Double(amount.sanitizedForDouble) ?? 0
+        let amountValue = amount.doubleValue ?? 0
         
         return calculateBaseAmountValue(
             amountValue,
@@ -382,25 +402,71 @@ final class FoodViewModel: ObservableObject {
         }
     }
     
-    var compactNutrientDetails: [CompactNutrientValue] {
+    var nutrientValues: [NutrientValue] {
         guard let selectedServing else { return [] }
         
-        return CompactNutrientValueProvider()
-            .getCompactNutrientDetails(from: selectedServing)
-            .map { detail in
-                CompactNutrientValue(
-                    type: detail.type,
-                    value: detail.value * calculateSelectedAmountValue(),
-                    serving: detail.serving
+        let unit = energyUnit
+        
+        return NutrientValueProvider()
+            .fromServing(selectedServing)
+            .filter { $0.type != .servingSize }
+            .map { value in
+                let rawValue = value.value * calculateSelectedAmountValue()
+                let isCalories = value.type == .calories
+                
+                return NutrientValue(
+                    type: value.type,
+                    value: isCalories
+                    ? unit.fromKcal(kcal: rawValue)
+                    : rawValue,
+                    isSubValue: value.isSubValue,
+                    unit: isCalories
+                    ? unit.unitNutrient
+                    : value.unit
                 )
             }
     }
     
-    var nutrientValues: [NutrientValue] {
-        guard let selectedServing else { return [] }
+    private var storageNutrients: [NutrientType: Double] {
+        guard let selectedServing else { return [:] }
         
         return NutrientValueProvider()
             .fromServing(selectedServing)
+            .reduce(into: [NutrientType: Double]()) { result, value in
+                let scaled = value.value * calculateSelectedAmountValue()
+                result[value.type] = value.type == .servingSize
+                ? value.value
+                : scaled
+            }
+    }
+    
+    var servingUnit: String {
+        guard let serving = selectedServing else { return "" }
+        
+        let scaledAmount = serving
+            .metricServingAmount * calculateSelectedAmountValue()
+        let unit = UnitNutrients(rawValue: serving.metricServingUnit) ?? .empty
+        
+        if scaledAmount.isZero {
+            return ""
+        }
+        
+        return scaledAmount
+            .asDecimal(unit: unit.unitDescription)
+    }
+    
+    func getAdjustedNutrientsForStorage() -> (
+        calories: Double,
+        fat: Double,
+        carbs: Double,
+        protein: Double
+    ) {
+        guard selectedServing != nil else {
+            return (0, 0, 0, 0)
+        }
+        
+        let nutrients = NutrientValueProvider()
+            .fromServing(selectedServing!)
             .map { value in
                 NutrientValue(
                     type: value.type,
@@ -409,24 +475,21 @@ final class FoodViewModel: ObservableObject {
                     unit: value.unit
                 )
             }
-    }
-    
-    var servingUnit: String {
-        guard let serving = selectedServing else { return "" }
         
-        let scaledAmount = serving.metricServingAmount * calculateSelectedAmountValue()
-        let unit = Formatter
-            .Unit(rawValue: serving.metricServingUnit) ?? .empty
+        let calories = nutrients.first(
+            where: { $0.type == .calories
+            })?.value ?? 0
+        let fat = nutrients.first(
+            where: { $0.type == .fat
+            })?.value ?? 0
+        let carbs = nutrients.first(
+            where: { $0.type == .carbohydrate
+            })?.value ?? 0
+        let protein = nutrients.first(
+            where: { $0.type == .protein
+            })?.value ?? 0
         
-        if serving.measurementDescription.lowercased() == "g" {
-            return Formatter.Unit.g.description(for: scaledAmount, full: true)
-        }
-        
-        return Formatter().formattedValue(
-            scaledAmount,
-            unit: unit,
-            fullUnitName: true
-        )
+        return (calories, fat, carbs, protein)
     }
     
     // MARK: - Keyboard
@@ -440,7 +503,7 @@ final class FoodViewModel: ObservableObject {
             originalAmount = amount
             amount = ""
         } else {
-            if let newAmount = Double(amount.sanitizedForDouble),
+            if let newAmount = amount.doubleValue,
                newAmount > 0 {
                 originalAmount = amount
             } else {
@@ -450,6 +513,10 @@ final class FoodViewModel: ObservableObject {
     }
     
     // MARK: - UI Helper
+    var navigationTitleText: String {
+        isEditingMealItem ? "Edit Entry" : "\(mealType.rawValue) Entry"
+    }
+    
     var viewState: FoodViewState {
         if let error = appError {
             return .error(error)
@@ -460,10 +527,31 @@ final class FoodViewModel: ObservableObject {
         }
     }
     
+    var shouldShowToolbar: Bool {
+        if case .error = viewState {
+            return false
+        }
+        
+        return true
+    }
+    
+    var energyUnit: EnergyUnit {
+        mainViewModel.energyUnit
+    }
+    
+    var viewMode: FoodViewMode {
+        isEditingMealItem ? .fromMainView : .fromSearchView
+    }
+    
     enum FoodViewState {
         case loading
         case error(AppError)
         case loaded
+    }
+    
+    enum FoodViewMode {
+        case fromSearchView
+        case fromMainView
     }
 }
 

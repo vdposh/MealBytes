@@ -18,58 +18,65 @@ extension View {
         ContentUnavailableView {
             switch error {
             case .network, .networkRefresh:
-                Label {
-                    Text("Network error")
-                } icon: {
-                    Image(systemName: "wifi.slash")
-                }
+                Label(
+                    error.title(for: mealType),
+                    systemImage: "wifi.slash"
+                )
                 .symbolEffect(.pulse)
                 
             case .decoding:
-                Label {
-                    Text("Data processing issue")
-                } icon: {
-                    Image(systemName: "exclamationmark.triangle")
-                }
+                Label(
+                    error.title(for: mealType),
+                    systemImage: "exclamationmark.triangle"
+                )
                 .symbolEffect(.rotate, options: .nonRepeating)
                 
             case .results:
                 ContentUnavailableView.search(text: query)
                 
+            case .noEntries:
+                Label(
+                    error.title(for: mealType),
+                    systemImage: "fork.knife"
+                )
+                
             case .noBookmarks:
-                Label {
-                    Text("No \(mealType.rawValue) bookmarks yet")
-                } icon: {
-                    Image(systemName: "bookmark")
-                }
+                Label(
+                    error.title(for: mealType),
+                    systemImage: "bookmark"
+                )
+                
+            case .noRecent:
+                Label(
+                    error.title(for: mealType),
+                    systemImage: "clock"
+                )
                 
             case .disconnected:
-                Label {
-                    Text("Disconnected")
-                } icon: {
-                    Image(systemName: "person.fill.questionmark")
-                }
+                Label(
+                    error.title(for: mealType),
+                    systemImage: "person.fill.questionmark"
+                )
                 .symbolEffect(.breathe)
             }
         } description: {
-            switch error {
-            case .noBookmarks:
-                Text("Mark favorite food items as bookmarks, and they’ll be displayed here.")
-            case .disconnected:
-                Text("Account disconnected. Log out and log back in to restore data sync.")
-            default:
-                Text(error.errorDescription)
-            }
+            Text(error.message(for: mealType))
         } actions: {
             switch error {
             case .networkRefresh:
-                Button("Try Again") {
+                Button {
                     action()
+                } label: {
+                    Text("Retry")
+                        .fontWeight(.medium)
+                        .padding(6)
                 }
+                .buttonStyle(.glassProminent)
             default:
                 EmptyView()
             }
         }
+        .transaction { $0.animation = nil }
     }
 }
 

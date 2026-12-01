@@ -7,16 +7,18 @@
 
 import SwiftUI
 
-struct ServingTextFieldView: View {
-    @State private var textWidth: CGFloat = 0
+struct ServingTextFieldView<Focus: Hashable>: View {
     @Binding var text: String
-    @FocusState private var focus: Bool
-    var placeholder: String = "amount"
-    var labelIconName: String = "plus.forwardslash.minus"
+    
+    let focus: FocusState<Focus?>.Binding
+    let focusCase: Focus
+    
+    var placeholder: String = "0"
+    var unitText: String = ""
+    var labelIconName: String = ""
+    var labelIconColor: Color = .customGray
     var stackText: String = ""
-    var trailingUnit: String? = nil
     var useLabel: Bool = false
-    var useStack: Bool = false
     var keyboardType: UIKeyboardType = .decimalPad
     var inputMode: InputMode = .decimal
     var maxInteger: Int = 100000
@@ -24,91 +26,118 @@ struct ServingTextFieldView: View {
     var maxIntegerDigits: Int = 4
     
     var body: some View {
-        let field = TextField(placeholder, text: $text)
+        contentServingTextField
+            .overlay {
+                focusOverlay
+            }
+    }
+    
+    private var field: some View {
+        TextField(placeholder, text: $text)
             .keyboardType(keyboardType)
+            .focused(focus, equals: focusCase)
             .onChange(of: text) {
                 validateInput(&text)
             }
-            .onChange(of: focus) {
-                if !focus {
+            .onChange(of: focus.wrappedValue) {
+                if focus.wrappedValue != focusCase {
                     finalizeInput(&text)
                 }
             }
-            .overlay(alignment: .trailing) {
-                if let trailingUnit, !text.isEmpty {
-                    Text(trailingUnit)
-                        .foregroundStyle(.tertiary)
-                }
-            }
-        
-        Group {
-            if useLabel {
-                Label {
-                    field
-                } icon: {
-                    Image(systemName: labelIconName)
-                        .foregroundStyle(.customGray)
-                        .symbolColorRenderingMode(.gradient)
-                }
-            } else if useStack {
+    }
+    
+    @ViewBuilder
+    private var contentServingTextField: some View {
+        if useLabel {
+            Label {
                 HStack {
                     Text(stackText)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    field
-                        .containerRelativeFrame(.horizontal) {
-                            length,
-                            _ in length * 0.5
-                        }
+                    
+                    HStack(spacing: 4) {
+                        field
+                            .multilineTextAlignment(.trailing)
+                        
+                        Text(unitText)
+                            .foregroundStyle(
+                                text.isEmpty
+                                ? Color(.placeholderText)
+                                : .primary
+                            )
+                    }
                 }
-            } else {
+            } icon: {
+                Image(systemName: labelIconName)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(labelIconColor)
+            }
+        } else {
+            HStack {
+                Text("Amount")
+                
                 field
+                    .multilineTextAlignment(.trailing)
             }
         }
-        .overlay(
+    }
+    
+    @ViewBuilder
+    private var focusOverlay: some View {
+        if focus.wrappedValue != focusCase {
             Button {
-                $focus.wrappedValue = true
+                focus.wrappedValue = focusCase
             } label: {
                 Color.clear
             }
-        )
-        .buttonStyle(.borderless)
-        .focused($focus)
+            .buttonStyle(.borderless)
+        }
+    }
+    
+    private var decimalSeparator: String {
+        Locale.current.decimalSeparator ?? "."
     }
     
     private func validateInput(_ input: inout String) {
         switch inputMode {
         case .decimal:
-            let components = input.split(separator: ",")
-            let sanitized = input.sanitizedForDouble
+            let separator = decimalSeparator
             
-            input = input.preparedForLocaleDecimal
+            input = input.filter { $0.isNumber || String($0) == separator }
             
-            if let intPart = components.first,
-               intPart.count > maxIntegerDigits {
-                input = String(intPart.prefix(maxIntegerDigits))
+            let separatorCount = input.filter { String($0) == separator }.count
+            if separatorCount > 1 {
+                input = String(input.dropLast())
                 return
             }
             
-            if components.count > 1 {
-                let fracPart = components.last ?? ""
-                input = "\(components.first!),\(fracPart.prefix(maxFractionalDigits))"
+            let components = input.split(separator: Character(separator))
+            
+            if let intPart = components.first,
+               intPart.count > maxIntegerDigits {
+                let trimmedIntPart = String(intPart.prefix(maxIntegerDigits))
+                if components.count > 1, let lastComponent = components.last {
+                    input = "\(trimmedIntPart)\(separator)\(lastComponent)"
+                } else {
+                    input = trimmedIntPart
+                }
+                return
             }
             
-            if let doubleVal = Double(sanitized),
+            if components.count > 1,
+               let intPart = components.first,
+               let fracPart = components.last {
+                let trimmedFracPart = String(
+                    fracPart.prefix(maxFractionalDigits)
+                )
+                input = "\(intPart)\(separator)\(trimmedFracPart)"
+            }
+            
+            if let doubleVal = input.doubleValue,
                doubleVal > Double(maxInteger) {
-                input = "\(maxInteger)".preparedForLocaleDecimal
+                input = "\(maxInteger)"
             }
             
         case .integer:
-            let separators: [Character] = [",", "."]
-            
             input = input.filter { $0.isNumber }
-            
-            if let separatorIndex = input.firstIndex(
-                where: { separators.contains($0) }
-            ) {
-                input = String(input[..<separatorIndex])
-            }
             
             if input.count > maxIntegerDigits {
                 input = String(input.prefix(maxIntegerDigits))
@@ -123,25 +152,25 @@ struct ServingTextFieldView: View {
     private func finalizeInput(_ input: inout String) {
         switch inputMode {
         case .decimal:
-            let suffixesToTrim = [",00", ".00", ",0", ".0"]
+            let separator = decimalSeparator
             
-            if input.hasSuffix(",") || input.hasSuffix(".") {
+            if input.hasSuffix(separator) {
                 input.removeLast()
                 return
             }
             
-            for suffix in suffixesToTrim {
-                if input.hasSuffix(suffix) {
-                    input.removeLast(suffix.count)
-                    return
+            let components = input.split(separator: Character(separator))
+            if components.count > 1,
+               let firstComponent = components.first,
+               let lastComponent = components.last {
+                var fracPart = String(lastComponent)
+                while fracPart.hasSuffix("0") {
+                    fracPart.removeLast()
                 }
-            }
-            
-            if let commaIndex = input.firstIndex(of: ",") {
-                let fractional = input[commaIndex...]
-                
-                if fractional.hasSuffix("0") && fractional.count == 3 {
-                    input.removeLast()
+                if fracPart.isEmpty {
+                    input = String(firstComponent)
+                } else {
+                    input = "\(firstComponent)\(separator)\(fracPart)"
                 }
             }
             
@@ -158,6 +187,10 @@ struct ServingTextFieldView: View {
 
 #Preview {
     PreviewContentView.contentView
+}
+
+#Preview {
+    PreviewGoalsView.goalsView
 }
 
 #Preview {

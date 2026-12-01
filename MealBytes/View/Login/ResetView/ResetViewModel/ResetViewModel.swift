@@ -7,78 +7,63 @@
 
 import SwiftUI
 import FirebaseAuth
+import Observation
 
-final class ResetViewModel: ObservableObject {
-    @Published var email: String = ""
-    @Published var sentEmail: String = ""
-    @Published var success: Bool = false
-    @Published var showAlert: Bool = false
-    @Published var isLoading: Bool = false
-    @Published var isEmailSent = false
+@Observable
+final class ResetViewModel {
+    var email: String = ""
+    var showAlert: Bool = false
+    var isLoading: Bool = false
     
-    private var error: AuthError?
+    private var alertError: AuthError?
     
-    private let firebaseAuth: FirebaseAuthProtocol = FirebaseAuth()
+    @ObservationIgnored private let firebaseAuth:
+    FirebaseAuthProtocol = FirebaseAuth()
     
     // MARK: - Reset Password
     func resetPassword() async {
+        guard isResetEnabled() else { return }
+        
+        let cleanedEmail = email
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        
+        guard cleanedEmail.isValidEmail else {
+            await handleResetResult(error: .invalidEmail)
+            return
+        }
+        
         await MainActor.run {
             isLoading = true
         }
         
-        do {
-            try await firebaseAuth.resetPasswordAuth(email: email)
-            
-            await MainActor.run {
-                isEmailSent = true
-                sentEmail = email
+        defer {
+            Task { @MainActor in
+                withAnimation {
+                    isLoading = false
+                }
             }
-            await handleResetResult(success: true, error: nil)
-        } catch {
-            await handleResetResult(
-                success: false,
-                error: handleResetError(error as NSError)
-            )
         }
         
-        await MainActor.run {
-            isLoading = false
-        }
-    }
-    
-    private func handleResetResult(success: Bool, error: AuthError?) async {
-        await MainActor.run {
-            self.success = success
-            self.error = error
-            
-            updateAlertState()
+        do {
+            try await firebaseAuth.resetPasswordAuth(email: cleanedEmail)
+            await handleResetResult()
+        } catch {
+            await handleResetResult(error: handleResetError(error as NSError))
         }
     }
     
     // MARK: - Alert
-    private func updateAlertState() {
-        showAlert = error != nil || success
-    }
-    
-    func getAlert() -> Alert {
-        if success {
-            return Alert(
-                title: Text("Done"),
-                message: Text("A reset link for the password has been sent to the email."),
-                dismissButton: .default(Text("OK"))
-            )
-        } else {
-            return Alert(
-                title: Text("Error"),
-                message: Text(error?.errorDescription ?? ""),
-                dismissButton: .default(Text("OK"))
-            )
+    private func handleResetResult(error: AuthError? = nil) async {
+        await MainActor.run {
+            alertError = error
+            showAlert = true
         }
     }
     
     // MARK: - Button State
     func isResetEnabled() -> Bool {
-        return !email.isEmpty
+        !email.isEmpty
     }
     
     // MARK: - Error
@@ -90,25 +75,16 @@ final class ResetViewModel: ObservableObject {
             default: return .unknownError
             }
         }
-        
         return .unknownError
     }
     
     // MARK: - UI Helper
-    var resetState: ResetState {
-        if isLoading {
-            return .loading
-        } else if isEmailSent {
-            return .emailSent
-        } else {
-            return .ready
-        }
+    var alertTitle: String {
+        alertError?.alertTitle ?? "Done"
     }
     
-    enum ResetState {
-        case loading
-        case emailSent
-        case ready
+    var alertMessage: String {
+        alertError?.message ?? "Password reset link sent to email."
     }
 }
 

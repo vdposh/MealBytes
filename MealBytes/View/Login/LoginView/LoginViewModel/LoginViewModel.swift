@@ -7,29 +7,28 @@
 
 import SwiftUI
 import FirebaseAuth
+import Observation
 
-final class LoginViewModel: ObservableObject {
-    @Published var email: String = ""
-    @Published var password: String = ""
-    @Published var showAlert: Bool = false
-    @Published var showErrorAlert: Bool = false
-    @Published var isLoggedIn: Bool = false
-    @Published var isLoading: Bool = true
-    @Published var isSignIn: Bool = false
+@Observable
+final class LoginViewModel {
+    var email: String = ""
+    var password: String = ""
+    var showAlert: Bool = false
+    var sessionError: AuthError?
+    var isLoggedIn: Bool = false
+    var isLoading: Bool = true
+    var isSignIn: Bool = false
     
-    private var error: AuthError?
+    private var signInError: AuthError?
     
-    private let firestore: FirebaseFirestoreProtocol = FirebaseFirestore()
-    private let firebaseAuth: FirebaseAuthProtocol = FirebaseAuth()
-    private let mainViewModel: MainViewModelProtocol
-    private let goalsViewModel: GoalsViewModelProtocol
+    @ObservationIgnored private let firestore:
+    FirebaseFirestoreProtocol = FirebaseFirestore()
+    @ObservationIgnored private let firebaseAuth:
+    FirebaseAuthProtocol = FirebaseAuth()
+    @ObservationIgnored private let mainViewModel: MainViewModelProtocol
     
-    init(
-        mainViewModel: MainViewModelProtocol,
-        goalsViewModel: GoalsViewModelProtocol
-    ) {
+    init(mainViewModel: MainViewModelProtocol) {
         self.mainViewModel = mainViewModel
-        self.goalsViewModel = goalsViewModel
     }
     
     // MARK: - Load Data
@@ -46,101 +45,141 @@ final class LoginViewModel: ObservableObject {
     
     // MARK: - Load Login Data
     func loadLoginData() async {
-        async let tokenTask: String? = firebaseAuth.refreshTokenAuth()
-        async let authTask: Bool = firebaseAuth.checkCurrentUserAuth()
-        
         do {
-            let (_, isAuthenticated) = try await (tokenTask, authTask)
+            _ = try await firebaseAuth.refreshTokenAuth()
             let (email, isLoggedIn) = try await firestore
                 .loadLoginDataFirestore()
             
             await MainActor.run {
-                self.isLoggedIn = isAuthenticated && isLoggedIn
-                self.email = email
+                updateLoginState(
+                    email: email,
+                    isLoggedIn: firebaseAuth
+                        .checkCurrentUserAuth() && isLoggedIn
+                )
             }
         } catch {
+            let authError = error as NSError
+            if authError.domain == AuthErrors.domain,
+               let code = AuthErrorCode(rawValue: authError.code),
+               [
+                .userDisabled,
+                .userNotFound,
+                .invalidUserToken,
+                .userTokenExpired
+               ]
+                .contains(code) {
+                await MainActor.run {
+                    expireSession()
+                }
+                return
+            }
+            
             do {
                 let (email, isLoggedIn) = try await firestore
                     .loadLoginDataFirestore()
                 
                 await MainActor.run {
-                    self.email = email
-                    self.isLoggedIn = isLoggedIn
-                    self.error = .offlineMode
-                    self.showErrorAlert = true
+                    updateLoginState(
+                        email: email,
+                        isLoggedIn: isLoggedIn,
+                        isOffline: true
+                    )
                 }
             } catch {
                 await MainActor.run {
-                    self.error = .sessionExpired
-                    self.showErrorAlert = true
+                    guard isLoggedIn else { return }
+                    if firebaseAuth.currentUserExists() {
+                        sessionError = .sessionExpired
+                    } else {
+                        expireSession()
+                    }
                 }
             }
         }
     }
     
+    private func updateLoginState(
+        email: String,
+        isLoggedIn: Bool,
+        isOffline: Bool = false
+    ) {
+        guard sessionError != .sessionExpired else { return }
+        
+        guard firebaseAuth.currentUserExists() else {
+            if self.isLoggedIn {
+                expireSession()
+            }
+            return
+        }
+        
+        self.email = email
+        self.isLoggedIn = isLoggedIn
+        if isOffline && isLoggedIn {
+            sessionError = .offlineMode
+        }
+    }
+    
     // MARK: - Sign In
     func signIn() async {
+        guard isLoginEnabled() else { return }
+        
         await MainActor.run {
             isSignIn = true
         }
         
+        defer {
+            Task { @MainActor in
+                withAnimation {
+                    isSignIn = false
+                }
+            }
+        }
+        
+        let cleanedEmail = email
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        
+        guard cleanedEmail.isValidEmail else {
+            await showSignInAlert(for: .invalidEmail)
+            return
+        }
+        
         do {
             let user = try await firebaseAuth.signInAuth(
-                email: email,
+                email: cleanedEmail,
                 password: password
             )
             
             if !user.isEmailVerified {
-                await MainActor.run {
-                    self.error = .userNotVerified
-                    self.isSignIn = false
-                    
-                    updateAlertState()
-                }
-                
+                await showSignInAlert(for: .userNotVerified)
                 return
             }
             
             do {
                 try await firestore.saveLoginDataFirestore(
-                    email: email,
+                    email: cleanedEmail,
                     isLoggedIn: true
                 )
             } catch {
-                await MainActor.run {
-                    self.error = .networkError
-                    self.isSignIn = false
-                    
-                    updateAlertState()
-                }
-                
+                await showSignInAlert(for: .networkError)
                 return
             }
             
             await mainViewModel.loadMainData()
             
             await MainActor.run {
-                self.error = nil
-                self.isSignIn = false
-                
+                signInError = nil
+                sessionError = nil
                 isLoggedIn = true
-                showErrorAlert = false
-                
-                updateAlertState()
+                showAlert = false
             }
         } catch {
-            await MainActor.run {
-                self.error = handleLoginError(error as NSError)
-                self.isSignIn = false
-                
-                updateAlertState()
-            }
+            await showSignInAlert(for: handleLoginError(error as NSError))
         }
     }
     
     var loginState: LoginState {
         switch true {
-        case isSignIn: return .signingIn
         case isLoading: return .loadingLogo
         case isLoggedIn: return .loggedIn
         default: return .notLoggedIn
@@ -148,90 +187,38 @@ final class LoginViewModel: ObservableObject {
     }
     
     // MARK: - Reset State
+    func expireSession() {
+        email = ""
+        password = ""
+        isLoggedIn = false
+        sessionError = .sessionExpired
+    }
+    
     func resetLoginState() {
         email = ""
         password = ""
         
-        error = nil
+        signInError = nil
+        sessionError = nil
         
         showAlert = false
-        showErrorAlert = false
         isLoggedIn = false
         isSignIn = false
         
         mainViewModel.resetMainState()
-        goalsViewModel.clearGoalsView()
     }
     
     // MARK: - Alert
-    private func updateAlertState() {
-        showAlert = error != nil
-    }
-    
-    func getLoginErrorAlert() -> Alert {
-        if let error {
-            switch error {
-            case .userNotVerified:
-                return Alert(
-                    title: Text("Verification Error"),
-                    message: Text(error.errorDescription ?? ""),
-                    dismissButton: .default(Text("OK"))
-                )
-                
-            case .networkError:
-                return Alert(
-                    title: Text("Network Error"),
-                    message: Text(error.errorDescription ?? ""),
-                    dismissButton: .default(Text("OK"))
-                )
-                
-            default:
-                return Alert(
-                    title: Text("Error"),
-                    message: Text(error.errorDescription ?? ""),
-                    dismissButton: .default(Text("OK"))
-                )
-            }
-        } else {
-            return commonErrorAlert()
-        }
-    }
-    
-    func commonErrorAlert() -> Alert {
-        return Alert(
-            title: Text("Error"),
-            message: Text("Something went wrong while processing the request. Try again."),
-            dismissButton: .default(Text("OK"))
-        )
-    }
-    
-    func getSessionAlert(onDismiss: @escaping () -> Void) -> Alert {
-        return Alert(
-            title: Text("Session Expired"),
-            message: Text(error?.errorDescription ?? ""),
-            dismissButton: .default(Text("OK"), action: onDismiss)
-        )
-    }
-    
-    func getOfflineAlert() -> Alert {
-        return Alert(
-            title: Text("Warning!"),
-            message: Text(error?.errorDescription ?? ""),
-            dismissButton: .default(Text("OK"))
-        )
-    }
-    
-    var alertType: AlertTypeLoginView {
-        switch error {
-        case .sessionExpired: return .sessionExpired
-        case .offlineMode: return .offlineMode
-        default: return .generic
+    private func showSignInAlert(for error: AuthError) async {
+        await MainActor.run {
+            signInError = error
+            showAlert = true
         }
     }
     
     // MARK: - Button State
     func isLoginEnabled() -> Bool {
-        return !email.isEmpty && !password.isEmpty
+        !email.isEmpty && !password.isEmpty
     }
     
     // MARK: - Error
@@ -247,19 +234,21 @@ final class LoginViewModel: ObservableObject {
         
         return .unknownError
     }
+    
+    // MARK: - UI Helper
+    var signInAlertTitle: String {
+        (signInError ?? .unknownError).alertTitle
+    }
+    
+    var signInAlertMessage: String {
+        (signInError ?? .unknownError).message
+    }
 }
 
 enum LoginState {
     case loadingLogo
-    case signingIn
     case loggedIn
     case notLoggedIn
-}
-
-enum AlertTypeLoginView {
-    case sessionExpired
-    case offlineMode
-    case generic
 }
 
 #Preview {

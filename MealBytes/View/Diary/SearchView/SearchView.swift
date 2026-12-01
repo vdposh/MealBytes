@@ -8,304 +8,350 @@
 import SwiftUI
 
 struct SearchView: View {
-    @State private var mealType: MealType
     @State private var editModeState: EditMode = .inactive
+    @Environment(\.dismiss) private var dismiss
     
-    @ObservedObject var searchViewModel: SearchViewModel
-    
-    init(
-        searchViewModel: SearchViewModel,
-        mealType: MealType
-    ) {
-        self.searchViewModel = searchViewModel
-        self._mealType = State(initialValue: mealType)
-    }
+    @Bindable var searchViewModel: SearchViewModel
     
     var body: some View {
-        searchViewContentBody
-            .overlay(searchableModifier)
-            .navigationTitle(mealType.rawValue)
-            .navigationSubtitle(searchViewModel.mainViewModel.formattedDate())
-            .toolbarTitleDisplayMode(.large)
-            .toolbar {
-                searchViewToolbar
+        SearchViewContent(
+            editModeState: $editModeState,
+            searchViewModel: searchViewModel,
+            mealType: searchViewModel.selectedMealType
+        )
+        .searchable(
+            text: searchViewModel.queryBinding,
+            isPresented: $searchViewModel.isSearchActive
+        )
+        .searchPresentationToolbarBehavior(.avoidHidingContent)
+        .environment(\.editMode, $editModeState)
+        .navigationTitle(searchViewModel.selectedMealType.rawValue)
+        .navigationSubtitle(searchViewModel.navigationSubtitleText)
+        .toolbarTitleDisplayMode(.inline)
+        .toolbar {
+            searchViewToolbar
+        }
+        .toolbar(
+            searchViewModel.isAddingLoading ? .hidden : .visible,
+            for: .bottomBar
+        )
+        .scrollEdgeEffectHidden(for: .bottom)
+        .interactiveDismissDisabled(searchViewModel.isDismissDisabled)
+        .onChange(of: editModeState) {
+            searchViewModel.handleEditModeChange(editModeState.isEditing)
+        }
+        .onChange(of: searchViewModel.selectedItems) {
+            withAnimation {
+                searchViewModel.refreshSelectAllState()
             }
-            .toolbarVisibility(
-                searchViewModel.isEditModeActive ? .hidden : .visible,
-                for: .tabBar
-            )
-            .environment(\.editMode, $editModeState)
-            .navigationBarBackButtonHidden(searchViewModel.isEditModeActive)
-            .onChange(of: mealType) {
-                searchViewModel.loadingBookmarks()
-                
-                Task {
-                    await searchViewModel
-                        .loadBookmarksSearchView(for: mealType)
-                }
-            }
-            .onChange(of: searchViewModel.selectedItems) {
-                withAnimation {
-                    searchViewModel.uniqueId = UUID()
-                }
-            }
-            .task {
-                await searchViewModel.loadBookmarksSearchView(for: mealType)
-            }
+        }
+        .onReceiveSearchBarHitbox {
+            searchViewModel.dismissEmptySearch()
+        }
+        .alert(
+            searchViewModel.addErrorTitle,
+            isPresented: $searchViewModel.showAddErrorAlert
+        ) {
+        } message: {
+            Text(searchViewModel.addErrorMessage)
+        }
     }
     
-    @ViewBuilder
-    private var searchViewContentBody: some View {
-        ZStack {
-            if searchViewModel.contentState == .loading {
-                LoadingView()
-            } else if case .error(let error) = searchViewModel.contentState {
-                contentUnavailableView(for: error, mealType: mealType) {
-                    searchViewModel.performSearch(searchViewModel.query)
-                }
-            } else if searchViewModel.contentState == .empty {
-                contentUnavailableView(for: .noBookmarks, mealType: mealType) {
-                    searchViewModel.performSearch(searchViewModel.query)
-                }
-            }
+    // MARK: - Toolbar
+    @ToolbarContentBuilder
+    private var searchViewToolbar: some ToolbarContent {
+        if searchViewModel.isEditingActive {
+            cancelEditButton
+            overFlowMenu
+            addButton
+            selectAllButton
+            deleteItemsButton
+        } else {
+            closeButton
+            selectButton
+            filterButton
             
-            List(
-                selection: searchViewModel.isEditModeActive
-                ? $searchViewModel.selectedItems
-                : .constant([])
-            ) {
-                if searchViewModel.contentState == .results {
-                    ForEach(
-                        searchViewModel.foods,
-                        id: \.searchFoodId
-                    ) { food in
-                        foodRow(for: food)
-                            .moveDisabled(!searchViewModel.isEditModeActive)
-                    }
-                    .onMove { indices, newOffset in
-                        searchViewModel.foods.move(
-                            fromOffsets: indices,
-                            toOffset: newOffset
-                        )
-                        Task {
-                            await searchViewModel.saveBookmarkOrder()
-                        }
-                    }
-                    
-                    pageButton(direction: .next)
-                    pageButton(direction: .previous)
-                }
-            }
-            .transaction { $0.animation = nil }
-            .listStyle(.plain)
-            .scrollDismissesKeyboard(.immediately)
-            .disabled(searchViewModel.showRemoveDialog)
+            DefaultToolbarItem(kind: .search, placement: .bottomBar)
+            
+            mealTypePicker
         }
     }
     
-    @ViewBuilder
-    private func foodRow(for food: Food) -> some View {
-        if searchViewModel.isEditModeActive {
-            FoodDetailView(
-                food: food,
-                isEditing: searchViewModel.isEditModeActive,
-                searchViewModel: searchViewModel
-            )
-        } else {
-            NavigationLink {
-                FoodView(
-                    mealType: mealType,
-                    food: food,
-                    searchViewModel: searchViewModel,
-                    mainViewModel: searchViewModel.mainViewModel,
-                    amount: "",
-                    measurementDescription: "",
-                    isEditingMealItem: false
-                )
+    // MARK: - Viewing Buttons
+    @ToolbarContentBuilder
+    private var closeButton: some ToolbarContent {
+        ToolbarItem(placement: .cancellationAction) {
+            Button(role: .close) {
+                dismiss()
             } label: {
-                FoodDetailView(
-                    food: food,
-                    isEditing: searchViewModel.isEditModeActive,
-                    searchViewModel: searchViewModel
-                )
-            }
-            .swipeActions(allowsFullSwipe: false) {
-                Button(role: searchViewModel.bookmarkButtonRole(for: food)) {
-                    Task {
-                        await searchViewModel
-                            .toggleBookmarkSearchView(for: food)
-                    }
-                    
-                    searchViewModel.uniqueId = UUID()
-                } label: {
-                    Label(
-                        searchViewModel.isBookmarkedSearchView(food)
-                        ? "Remove bookmark"
-                        : "Add to favorites",
-                        systemImage: searchViewModel
-                            .isBookmarkedSearchView(food)
-                        ? "bookmark.slash"
-                        : "bookmark"
-                    )
-                }
-                .tint(
-                    searchViewModel.isBookmarkedSearchView(food)
-                    ? .red
-                    : .accent
-                )
+                Text("Close")
+                    .fontWeight(.medium)
             }
         }
-    }
-    
-    @ViewBuilder
-    private func pageButton(
-        direction: SearchViewModel.PageDirection
-    ) -> some View {
-        if searchViewModel.canLoadPage(direction: direction) {
-            Button {
-                searchViewModel.loadPage(direction: direction)
-            } label: {
-                switch direction {
-                case .next:
-                    HStack {
-                        Image(systemName: "chevron.right")
-                        Text("Next Page")
-                    }
-                    
-                case .previous:
-                    HStack {
-                        Image(systemName: "chevron.left")
-                        Text("Previous Page")
-                    }
-                }
-            }
-            .foregroundStyle(.accent)
-        } else {
-            EmptyView()
-        }
-    }
-    
-    private var searchableModifier: some View {
-        return EmptyView()
-            .searchable(
-                text: $searchViewModel.query,
-                placement: .navigationBarDrawer(displayMode: .always)
-            )
-            .disabled(searchViewModel.isEditModeActive)
     }
     
     @ToolbarContentBuilder
-    private var searchViewToolbar: some ToolbarContent {
-        switch searchViewModel.editingState {
-        case .active:
+    private var selectButton: some ToolbarContent {
+        if searchViewModel.shouldShowSelect {
             ToolbarItem(placement: .topBarTrailing) {
-                Button(role: .cancel) {
-                    withAnimation {
-                        searchViewModel.editingState = .inactive
-                    }
-                    
-                    searchViewModel.selectedItems.removeAll()
-                    editModeState = .inactive
+                Button("Select") {
+                    enterEditMode()
                 }
             }
+        }
+    }
+    
+    @ToolbarContentBuilder
+    private var mealTypePicker: some ToolbarContent {
+        if !searchViewModel.isAddingLoading {
+            ToolbarTitleMenu {
+                Picker(
+                    "Meal Type",
+                    selection: searchViewModel.mealTypeBinding
+                ) {
+                    ForEach(MealType.allCases, id: \.self) { meal in
+                        Text(meal.rawValue).tag(meal)
+                    }
+                }
+            }
+        }
+    }
+    
+    // MARK: - Filter
+    @ToolbarContentBuilder
+    private var filterButton: some ToolbarContent {
+        if searchViewModel.shouldShowFilter {
+            ToolbarItem(placement: .bottomBar) {
+                Menu {
+                    Picker(
+                        "Filter:",
+                        selection: searchViewModel.segmentBinding
+                    ) {
+                        ForEach(ListSegment.allCases, id: \.self) { segment in
+                            Label {
+                                Text(segment.rawValue)
+                            } icon: {
+                                Image(systemName: segment.systemImage)
+                            }
+                            .tag(segment)
+                        }
+                    }
+                } label: {
+                    Image(
+                        systemName: searchViewModel.selectedSegment.systemImage
+                    )
+                }
+                .menuOrder(.fixed)
+                .transaction { $0.animation = nil }
+            }
             
-            ToolbarItem(placement: .topBarLeading) {
-                if searchViewModel.selectedItems.count
-                    < searchViewModel.foods.count {
-                    Button("Select all") {
-                        withAnimation {
-                            searchViewModel.selectedItems = Set(
-                                searchViewModel.foods.map { $0.searchFoodId }
+            ToolbarSpacer(.fixed, placement: .bottomBar)
+        }
+    }
+    
+    // MARK: - Editing Buttons
+    @ToolbarContentBuilder
+    private var cancelEditButton: some ToolbarContent {
+        ToolbarItem(placement: .cancellationAction) {
+            Button("Cancel") {
+                exitEditMode()
+            }
+        }
+    }
+    
+    @ToolbarContentBuilder
+    private var overFlowMenu: some ToolbarContent {
+        let hasSelectedBookmarks = searchViewModel.selectedBookmarksCount > 0
+        let foodsToBookmark = searchViewModel.selectedFoodsToBookmark
+        
+        if hasSelectedBookmarks || !foodsToBookmark.isEmpty {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    if hasSelectedBookmarks {
+                        Section {
+                            bookmarksButtons
+                        } header: {
+                            Text(
+                                searchViewModel
+                                    .selectionStatusText(
+                                        for: .bookmarks,
+                                        edit: true
+                                    )
                             )
                         }
                     }
-                    .fontWeight(.medium)
-                } else {
-                    Button("Cancel select") {
-                        withAnimation {
-                            searchViewModel.selectedItems.removeAll()
-                        }
-                    }
-                    .fontWeight(.medium)
-                }
-            }
-            
-            ToolbarItem(placement: .status) {
-                Text(searchViewModel.selectionStatusText)
-                    .frame(width: 220)
-                    .transaction { $0.animation = nil }
-            }
-            .sharedBackgroundVisibility(.hidden)
-            
-            ToolbarSpacer(.flexible, placement: .bottomBar)
-            
-            ToolbarItem(placement: .bottomBar) {
-                Button(role: .destructive) {
-                    searchViewModel.showRemoveDialog = true
-                } label: {
-                    Image(systemName: "bookmark.slash")
-                }
-                .transaction { $0.animation = nil }
-                .disabled(
-                    !searchViewModel.isEditModeActive
-                    || searchViewModel.selectedItems.isEmpty
-                )
-                .confirmationDialog(
-                    searchViewModel.removeDialogMessage,
-                    isPresented: $searchViewModel.showRemoveDialog,
-                    titleVisibility: .visible
-                ) {
-                    Button(
-                        searchViewModel.removeDialogTitle,
-                        role: .destructive
-                    ) {
-                        let idRemove = searchViewModel.selectedItems
-                        searchViewModel.foods.removeAll {
-                            idRemove.contains($0.searchFoodId)
-                        }
-                        
-                        withAnimation {
-                            searchViewModel.editingState = .inactive
-                        }
-                        
-                        searchViewModel.selectedItems.removeAll()
-                        editModeState = .inactive
-                        
-                        Task {
-                            await searchViewModel
-                                .removeBookmarks(for: idRemove)
-                        }
-                    }
-                }
-            }
-            
-        case .inactive:
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Picker("Meal Type", selection: $mealType) {
-                        ForEach(MealType.allCases, id: \.self) { meal in
-                            Label(meal.rawValue, systemImage: meal.iconName)
-                                .tag(meal)
-                        }
-                    }
                     
-                    if !searchViewModel.foods.isEmpty {
-                        Button {
-                            searchViewModel.editingState = .active
-                            
-                            withAnimation {
-                                editModeState = .active
-                            }
-                        } label: {
-                            Label("Edit", systemImage: "pencil")
-                            Text("Reorder and clean up")
+                    if !foodsToBookmark.isEmpty {
+                        Section {
+                            bookmarkButton(for: foodsToBookmark)
+                        } header: {
+                            Text(
+                                searchViewModel
+                                    .selectionStatusText(
+                                        for: .recent,
+                                        edit: true
+                                    )
+                            )
                         }
                     }
                 } label: {
                     Image(systemName: "ellipsis")
+                        .fontWeight(.medium)
                 }
             }
         }
+    }
+    
+    @ToolbarContentBuilder
+    private var addButton: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Button(role: .confirm) {
+                let foodsToAdd = searchViewModel.selectedFoodsToAdd
+                
+                searchViewModel.addHistoryOptimisticForAdd(for: foodsToAdd)
+                
+                exitEditMode(isAdding: true)
+                
+                searchViewModel.startAddMealItems(
+                    for: foodsToAdd,
+                    on: searchViewModel.mainViewModel.date,
+                    singleAdd: false,
+                    onSuccess: {
+                        dismiss()
+                    }
+                )
+            } label: {
+                Text("Log")
+                    .fontWeight(.medium)
+            }
+            .transaction { $0.animation = nil }
+            .badge(searchViewModel.selectedItems.count)
+            .disabled(searchViewModel.selectedItems.isEmpty)
+        }
+    }
+    
+    @ToolbarContentBuilder
+    private var selectAllButton: some ToolbarContent {
+        ToolbarItem(placement: .bottomBar) {
+            if searchViewModel.query.isEmpty {
+                if searchViewModel.isAllSelected {
+                    Button("Deselect All") {
+                        searchViewModel.selectedItems.subtract(
+                            searchViewModel.currentSegmentFoodIds
+                        )
+                    }
+                    .fontWeight(.medium)
+                } else {
+                    Button("Select All") {
+                        searchViewModel.selectedItems.formUnion(
+                            searchViewModel.currentSegmentFoodIds
+                        )
+                    }
+                    .fontWeight(.medium)
+                }
+            }
+        }
+        
+        ToolbarSpacer(.flexible, placement: .bottomBar)
+    }
+    
+    @ToolbarContentBuilder
+    private var deleteItemsButton: some ToolbarContent {
+        ToolbarItem(placement: .bottomBar) {
+            Button {
+                searchViewModel.showDeleteHistoryDialog = true
+            } label: {
+                Image(systemName: "trash")
+            }
+            .transaction { $0.animation = nil }
+            .disabled(searchViewModel.isDeleteButtonDisabled)
+            .confirmationDialog(
+                "",
+                isPresented: $searchViewModel.showDeleteHistoryDialog
+            ) {
+                Button(searchViewModel.deleteItemsTitle, role: .destructive) {
+                    let ids = searchViewModel.selectedItems
+                    
+                    exitEditMode()
+                    
+                    Task {
+                        await searchViewModel.deleteSearchViewItems(for: ids)
+                    }
+                }
+            } message: {
+                Text(searchViewModel.deleteItemsMessage)
+            }
+        }
+    }
+    
+    // MARK: - Bookmarks Buttons
+    @ViewBuilder
+    private var bookmarksButtons: some View {
+        Menu {
+            Picker(
+                "Move to...",
+                selection: searchViewModel.moveSelectedBookmarksBinding {
+                    exitEditMode()
+                }
+            ) {
+                ForEach(MealType.allCases, id: \.self) { meal in
+                    Text(meal.rawValue).tag(meal)
+                }
+            }
+        } label: {
+            Label("Meal Type", systemImage: "fork.knife")
+        }
+        
+        Button {
+            let ids = searchViewModel.selectedItems
+            
+            exitEditMode()
+            
+            Task {
+                await searchViewModel.removeSelectedBookmarks(ids: ids)
+            }
+        } label: {
+            Label("Unbookmark", systemImage: "bookmark.slash")
+        }
+    }
+    
+    private func bookmarkButton(for foods: [Food]) -> some View {
+        Button {
+            exitEditMode()
+            
+            Task {
+                await searchViewModel.addBookmarks(for: foods)
+            }
+        } label: {
+            Label("Bookmark", systemImage: "bookmark")
+        }
+    }
+    
+    // MARK: - UI Helper
+    private func enterEditMode() {
+        withAnimation {
+            editModeState = .active
+        }
+    }
+    
+    private func exitEditMode(isAdding: Bool = false) {
+        guard !searchViewModel.isMoving else { return }
+        
+        if isAdding {
+            withAnimation {
+                searchViewModel.isAddingLoading = true
+            }
+            
+            Task { @MainActor in
+                editModeState = .inactive
+            }
+        } else {
+            withAnimation {
+                editModeState = .inactive
+            }
+        }
+        
+        searchViewModel.selectedItems.removeAll()
     }
 }
 

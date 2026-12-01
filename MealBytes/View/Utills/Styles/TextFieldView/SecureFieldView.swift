@@ -7,29 +7,52 @@
 
 import SwiftUI
 
-struct SecureFieldView: View {
+struct SecureFieldView<Focus: Hashable>: View {
     @Binding var text: String
-    @FocusState private var focus: Bool
+    let focus: FocusState<Focus?>.Binding
+    let focusCase: Focus
     var placeholder: String = "Password"
+    var textContentType: UITextContentType? = .password
+    var submitLabel: SubmitLabel = .done
+    var onSubmit: (() -> Void)? = nil
     
     var body: some View {
+        contentSecureField
+            .overlay {
+                focusOverlay
+            }
+    }
+    
+    private var field: some View {
+        SecureField(placeholder, text: $text)
+            .textContentType(textContentType)
+            .autocapitalization(.none)
+            .focused(focus, equals: focusCase)
+            .submitLabel(submitLabel)
+            .onSubmit {
+                onSubmit?()
+            }
+    }
+    
+    private var contentSecureField: some View {
         Label {
-            SecureField(placeholder, text: $text)
-                .autocapitalization(.none)
+            field
         } icon: {
             Image(systemName: "key.fill")
                 .foregroundStyle(text.isEmpty ? .customGray : .accent)
-                .symbolColorRenderingMode(.gradient)
         }
-        .overlay(
+    }
+    
+    @ViewBuilder
+    private var focusOverlay: some View {
+        if focus.wrappedValue != focusCase {
             Button {
-                $focus.wrappedValue = true
+                focus.wrappedValue = focusCase
             } label: {
                 Color.clear
             }
-        )
-        .buttonStyle(.borderless)
-        .focused($focus)
+            .buttonStyle(.borderless)
+        }
     }
 }
 

@@ -10,19 +10,7 @@ import SwiftUI
 struct PreviewProfileView {
     static var profileView: some View {
         let mainViewModel = MainViewModel()
-        let dailyIntakeViewModel = DailyIntakeViewModel(
-            mainViewModel: mainViewModel
-        )
-        let rdiViewModel = RdiViewModel(mainViewModel: mainViewModel)
-        let goalsViewModel = GoalsViewModel(
-            mainViewModel: mainViewModel,
-            dailyIntakeViewModel: dailyIntakeViewModel,
-            rdiViewModel: rdiViewModel
-        )
-        let loginViewModel = LoginViewModel(
-            mainViewModel: mainViewModel,
-            goalsViewModel: goalsViewModel
-        )
+        let loginViewModel = LoginViewModel(mainViewModel: mainViewModel)
         let themeManager = ThemeManager()
         
         return NavigationStack {
@@ -32,7 +20,7 @@ struct PreviewProfileView {
                     mainViewModel: mainViewModel
                 )
             )
-            .environmentObject(themeManager)
+            .environment(themeManager)
         }
     }
 }

@@ -8,19 +8,34 @@
 import SwiftUI
 
 struct LoginLogoView: View {
+    @Environment(\.colorScheme) private var colorScheme
+    
     var body: some View {
         GeometryReader { geometry in
             ZStack {
-                Color(.clear)
+                if colorScheme == .light {
+                    LinearGradient(
+                        colors: backgroundLightGradientColors,
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
                     .ignoresSafeArea()
+                } else {
+                    Color.clear
+                        .ignoresSafeArea()
+                }
                 
-                gradientMaskedImage(width: geometry.size.width * 0.3)
+                gradientMaskedImage(width: geometry.size.width * 0.28)
             }
         }
     }
     
-    private var gradientColors: [Color] {
-        [Color("customGreenLight"), Color("customGreenDark")]
+    private var backgroundLightGradientColors: [Color] {
+        [Color(.systemBackground), Color(.systemGroupedBackground)]
+    }
+    
+    private var logoGradientColors: [Color] {
+        [Color(.customGreenLight), Color(.customGreenDark)]
     }
     
     private func gradientMaskedImage(width: CGFloat) -> some View {
@@ -30,7 +45,7 @@ struct LoginLogoView: View {
             .frame(width: width)
             .overlay(
                 LinearGradient(
-                    colors: gradientColors,
+                    colors: logoGradientColors,
                     startPoint: .top,
                     endPoint: .bottom
                 )

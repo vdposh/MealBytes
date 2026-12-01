@@ -9,34 +9,45 @@ import SwiftUI
 
 struct FoodDetailView: View {
     let food: Food
-    let isEditing: Bool
-    @ObservedObject var searchViewModel: SearchViewModel
+    var foodMetadata: FoodMetadata? = nil
+    var energyUnit: EnergyUnit = .kcal
+    var showChevron: Bool = true
     
     var body: some View {
-        HStack(spacing: 15) {
-            if !isEditing {
-                ZStack {
-                    if searchViewModel.isBookmarkedSearchView(food) {
-                        Image(systemName: "bookmark.fill")
-                            .imageScale(.small)
-                            .foregroundStyle(.accent)
-                            .symbolColorRenderingMode(.gradient)
-                    }
-                }
-                .frame(width: 5)
+        HStack(spacing: 10) {
+            if let metadata = foodMetadata {
+                FoodItemView(
+                    foodName: food.searchFoodName,
+                    formattedText: FormatterMealText.format(
+                        amountValue: Double(metadata.amount) ?? 0,
+                        measurement: metadata.measurementDescription,
+                        servingSize: metadata.metricServingAmount,
+                        unit: metadata.metricServingUnit
+                    ),
+                    calories: energyUnit.fromKcal(kcal: metadata.calories),
+                    fat: metadata.fat,
+                    carbs: metadata.carbs,
+                    protein: metadata.protein
+                )
+            } else if let nutrients = food.parsedNutrients {
+                FoodItemView(
+                    foodName: food.searchFoodName,
+                    formattedText: nutrients.description,
+                    calories: energyUnit.fromKcal(kcal: nutrients.calories),
+                    fat: nutrients.fat,
+                    carbs: nutrients.carbs,
+                    protein: nutrients.protein
+                )
             }
             
-            VStack(alignment: .leading, spacing: 8) {
-                Text(food.searchFoodName)
-                
-                if let parsedDescription = food.parsedDescription {
-                    Text(parsedDescription)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
+            if showChevron {
+                Image(systemName: "chevron.right")
+                    .font(.footnote)
+                    .fontWeight(.bold)
+                    .foregroundStyle(Color(.placeholderText))
+                    .padding(.trailing, 2)
             }
         }
-        .padding(.vertical, 4)
     }
 }
 

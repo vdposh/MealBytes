@@ -27,43 +27,24 @@ struct MealBytesApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.colorScheme) private var systemColorScheme
     
-    @StateObject private var mainViewModel: MainViewModel
-    @StateObject private var searchViewModel: SearchViewModel
-    @StateObject private var goalsViewModel: GoalsViewModel
-    @StateObject private var loginViewModel: LoginViewModel
-    @StateObject private var profileViewModel: ProfileViewModel
-    @StateObject private var themeManager: ThemeManager
+    @State private var mainViewModel: MainViewModel
+    @State private var loginViewModel: LoginViewModel
+    @State private var profileViewModel: ProfileViewModel
+    @State private var themeManager: ThemeManager
     
     init() {
         let mainViewModel = MainViewModel()
-        let searchViewModel = SearchViewModel(mainViewModel: mainViewModel)
-        let dailyIntakeViewModel = DailyIntakeViewModel(
-            mainViewModel: mainViewModel
-        )
-        let rdiViewModel = RdiViewModel(
-            mainViewModel: mainViewModel
-        )
-        let goalsViewModel = GoalsViewModel(
-            mainViewModel: mainViewModel,
-            dailyIntakeViewModel: dailyIntakeViewModel,
-            rdiViewModel: rdiViewModel
-        )
-        let loginViewModel = LoginViewModel(
-            mainViewModel: mainViewModel,
-            goalsViewModel: goalsViewModel
-        )
+        let loginViewModel = LoginViewModel(mainViewModel: mainViewModel)
         let profileViewModel = ProfileViewModel(
             loginViewModel: loginViewModel,
             mainViewModel: mainViewModel
         )
         let themeManager = ThemeManager()
         
-        _mainViewModel = StateObject(wrappedValue: mainViewModel)
-        _searchViewModel = StateObject(wrappedValue: searchViewModel)
-        _goalsViewModel = StateObject(wrappedValue: goalsViewModel)
-        _loginViewModel = StateObject(wrappedValue: loginViewModel)
-        _profileViewModel = StateObject(wrappedValue: profileViewModel)
-        _themeManager = StateObject(wrappedValue: themeManager)
+        _mainViewModel = State(initialValue: mainViewModel)
+        _loginViewModel = State(initialValue: loginViewModel)
+        _profileViewModel = State(initialValue: profileViewModel)
+        _themeManager = State(initialValue: themeManager)
     }
     
     var body: some Scene {
@@ -71,17 +52,22 @@ struct MealBytesApp: App {
             ContentView(
                 loginViewModel: loginViewModel,
                 mainViewModel: mainViewModel,
-                searchViewModel: searchViewModel,
-                goalsViewModel: goalsViewModel,
                 profileViewModel: profileViewModel
             )
-            .environmentObject(themeManager)
+            .environment(themeManager)
             .preferredColorScheme(themeManager.appliedColorScheme)
             .onChange(of: scenePhase) {
                 if scenePhase == .active {
+                    mainViewModel.refreshDay()
+                    
                     Task {
-                        await loginViewModel.loadData()
-                        try await TokenManager.shared.fetchToken()
+                        await loginViewModel.loadLoginData()
+                        
+                        if loginViewModel.isLoggedIn {
+                            await profileViewModel.loadProfileData()
+                        }
+                        
+                        try? await TokenManager.shared.fetchToken()
                     }
                 }
             }

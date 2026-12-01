@@ -9,83 +9,32 @@ import SwiftUI
 
 struct TabBarView: View {
     @State private var selectedTab: Tabs = .diary
-    @ObservedObject var loginViewModel: LoginViewModel
-    @ObservedObject var mainViewModel: MainViewModel
-    @ObservedObject var searchViewModel: SearchViewModel
-    @ObservedObject var goalsViewModel: GoalsViewModel
-    @ObservedObject var profileViewModel: ProfileViewModel
+    @Bindable var profileViewModel: ProfileViewModel
+    var mainViewModel: MainViewModel
     
     var body: some View {
         TabView(selection: $selectedTab) {
-            Tab("Goals", systemImage: "chart.bar", value: .goals) {
-                NavigationStack {
-                    GoalsView(goalsViewModel: goalsViewModel)
-                }
-            }
-            
-            Tab("Diary", systemImage: "fork.knife", value: .diary) {
+            Tab("Diary", systemImage: "book.closed.fill", value: .diary) {
                 NavigationStack {
                     MainView(mainViewModel: mainViewModel)
                 }
             }
             
-            Tab("Profile", systemImage: "person.fill", value: .profile) {
+            Tab("Settings", systemImage: "gear", value: .settings) {
                 NavigationStack {
                     ProfileView(profileViewModel: profileViewModel)
                 }
             }
-            
-            Tab(value: .search, role: .search) {
-                NavigationStack {
-                    SearchView(
-                        searchViewModel: searchViewModel,
-                        mealType: searchViewModel.selectedMealType
-                    )
-                }
-            }
         }
-        .disabled(profileViewModel.isLoading)
-        .overlay {
-            FoodAddedAlertView(
-                isVisible: $mainViewModel.isFoodAddedAlertVisible
-            )
-            .animation(
-                .bouncy(duration: 0.3),
-                value: mainViewModel.isFoodAddedAlertVisible
-            )
-        }
-        .alert(isPresented: $loginViewModel.showErrorAlert) {
-            loginErrorAlert
-        }
-        .onChange(of: selectedTab) {
-            mainViewModel.handleMainTabChange(to: selectedTab)
-            
-            if selectedTab == .search {
-                if searchViewModel.query.isEmpty {
-                    searchViewModel.loadingBookmarks()
-                }
-            }
-        }
-    }
-    
-    private var loginErrorAlert: Alert {
-        switch loginViewModel.alertType {
-        case .sessionExpired:
-            return loginViewModel.getSessionAlert {
-                profileViewModel.signOut()
-            }
-            
-        case .offlineMode:
-            return loginViewModel.getOfflineAlert()
-            
-        case .generic:
-            return loginViewModel.commonErrorAlert()
+        .disabled(profileViewModel.isDeletingAccount)
+        .task {
+            await profileViewModel.loadProfileData()
         }
     }
 }
 
 enum Tabs {
-    case diary, goals, profile, search
+    case diary, settings, search
 }
 
 #Preview {
