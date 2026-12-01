@@ -957,14 +957,18 @@ final class SearchViewModel {
         let originalHistory = historyByType[mealType] ?? []
         let originalFavorites = bookmarksByType[mealType] ?? []
         let originalBookmarked = bookmarkedIdsByType[mealType] ?? []
+        let deletedIds = Set(originalHistory.map(\.searchFoodId))
+            .union(originalBookmarked)
+            .intersection(ids)
+        guard !deletedIds.isEmpty else { return }
         
         let updatedHistory = originalHistory.filter {
-            !ids.contains($0.searchFoodId)
+            !deletedIds.contains($0.searchFoodId)
         }
         let updatedFavorites = originalFavorites.filter {
-            !ids.contains($0.searchFoodId)
+            !deletedIds.contains($0.searchFoodId)
         }
-        let updatedBookmarked = originalBookmarked.subtracting(ids)
+        let updatedBookmarked = originalBookmarked.subtracting(deletedIds)
         
         await MainActor.run {
             withAnimation {
@@ -983,7 +987,7 @@ final class SearchViewModel {
             }
         }
         
-        await deleteMetadataIfOrphaned(for: ids, mealType: mealType)
+        await deleteMetadataIfOrphaned(for: deletedIds, mealType: mealType)
         
         do {
             try await firestore.addHistoryFirestore(
@@ -1027,9 +1031,9 @@ final class SearchViewModel {
 
         let noun: String
         if recent == 0 {
-            noun = bookmarks == 1 ? "bookmark" : "bookmarks"
+            noun = bookmarks == 1 ? "Bookmark" : "Bookmarks"
         } else if bookmarks == 0 {
-            noun = recent == 1 ? "food" : "foods"
+            noun = recent == 1 ? "Recent Entry" : "Recent Entries"
         } else {
             noun = total == 1 ? "item" : "items"
         }
@@ -1041,8 +1045,8 @@ final class SearchViewModel {
         let bookmarks = selectedBookmarksCount
         let recent = selectedHistoryCount
 
-        let bookmarkNoun = bookmarks == 1 ? "bookmark" : "bookmarks"
-        let recentNoun = recent == 1 ? "recently logged food" : "recently logged foods"
+        let bookmarkNoun = bookmarks == 1 ? "Bookmark" : "Bookmarks"
+        let recentNoun = recent == 1 ? "Recent Entry" : "Recent Entries"
 
         let target: String
         if recent == 0 {
@@ -1053,7 +1057,7 @@ final class SearchViewModel {
             target = "\(bookmarks) \(bookmarkNoun) and \(recent) \(recentNoun)"
         }
 
-        return "\(target) will be removed."
+        return "\(target) will be deleted."
     }
 
     // MARK: - Add Meal Items
@@ -1492,10 +1496,12 @@ final class SearchViewModel {
         return Set(sourceFoods.map { $0.searchFoodId })
     }
 
-    var selectedHistoryFoods: [Food] {
-        historyFoods.filter {
+    // MARK: - UI Helper
+    var selectedFoodsToBookmark: [Food] {
+        let recent = historyFoods.filter {
             selectedItems.contains($0.searchFoodId)
         }
+        return recent + selectedResultsFoods
     }
 
     var navigationSubtitleText: String {
@@ -1508,10 +1514,14 @@ final class SearchViewModel {
         for segment: ListSegment,
         edit: Bool = false
     ) -> String {
-        if segment == .all || !debouncedQuery.isEmpty {
+        if edit, segment == .recent, let resultsSelectionStatusText {
+            return resultsSelectionStatusText
+        }
+
+        if segment == .all || (!edit && !debouncedQuery.isEmpty) {
             let bookmarks = selectedBookmarksCount
             let recent = selectedHistoryCount
-            let results = selectedResultsCount
+            let results = selectedResultsFoods.count
             let total = bookmarks + recent + results
 
             guard total > 0 else { return "Select" }
@@ -1520,13 +1530,15 @@ final class SearchViewModel {
             if recent == 0 && results == 0 {
                 noun = bookmarks == 1 ? "Bookmark" : "Bookmarks"
             } else if bookmarks == 0 && results == 0 {
-                noun = recent == 1 ? "Log" : "Logs"
+                noun = recent == 1 ? "Recent Entry" : "Recent Entries"
+            } else if bookmarks == 0 && recent == 0 {
+                noun = results == 1 ? "Result" : "Results"
             } else {
                 noun = total == 1 ? "item" : "items"
             }
 
             return edit
-            ? "Edit \(total) \(noun.lowercased())"
+            ? "Edit \(total) \(noun)"
             : "\(total) \(noun)"
         }
 
@@ -1536,11 +1548,22 @@ final class SearchViewModel {
 
         let noun = segment == .bookmarks
         ? (count == 1 ? "Bookmark" : "Bookmarks")
-        : (count == 1 ? "Recently Logged Food" : "Recently Logged Foods")
+        : (count == 1 ? "Recent Entry" : "Recent Entries")
 
         guard count > 0 else { return "Select" }
 
-        return edit ? "Edit \(count) \(noun.lowercased())" : "\(count) \(noun)"
+        return edit ? "Edit \(count) \(noun)" : "\(count) \(noun)"
+    }
+
+    private var resultsSelectionStatusText: String? {
+        let results = selectedResultsFoods.count
+        guard results > 0 else { return nil }
+        let resultNoun = results == 1 ? "Result" : "Results"
+
+        let recent = selectedHistoryCount
+        guard recent > 0 else { return "Edit \(results) \(resultNoun)" }
+        let recentNoun = recent == 1 ? "Recent Entry" : "Recent Entries"
+        return "Edit \(recent) \(recentNoun) and \(results) \(resultNoun)"
     }
 
     var selectedBookmarksCount: Int {
@@ -1551,15 +1574,14 @@ final class SearchViewModel {
         historyFoods.filter { selectedItems.contains($0.searchFoodId) }.count
     }
 
-    var selectedResultsCount: Int {
-        let bookmarkedIds = Set(favoriteFoods.map { $0.searchFoodId })
-        let historyIds = Set(historyFoods.map { $0.searchFoodId })
+    private var selectedResultsFoods: [Food] {
+        guard !debouncedQuery.isEmpty, !selectedItems.isEmpty else {
+            return []
+        }
 
-        return foods.filter {
-            selectedItems.contains($0.searchFoodId) &&
-            !bookmarkedIds.contains($0.searchFoodId) &&
-            !historyIds.contains($0.searchFoodId)
-        }.count
+        return filteredResults.filter {
+            selectedItems.contains($0.searchFoodId)
+        }
     }
 
     // MARK: - Pagination
@@ -1737,7 +1759,7 @@ final class SearchViewModel {
 enum ListSegment: String, CaseIterable {
     case all = "All Logs"
     case bookmarks = "Bookmarks"
-    case recent = "Recently Logged"
+    case recent = "Recent Entries"
     
     var systemImage: String {
         switch self {

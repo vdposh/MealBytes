@@ -45,9 +45,9 @@ enum AppError: Error, Identifiable, LocalizedError, Equatable {
         case .noEntries:
             "No foods yet"
         case .noBookmarks:
-            "No bookmarks yet"
+            "No Bookmarks yet"
         case .noRecent:
-            "No recently logged foods"
+            "No Recent Entries"
         case .disconnected:
             "Account disconnected. Log out and log back in to restore data sync."
         }
@@ -68,9 +68,9 @@ enum AppError: Error, Identifiable, LocalizedError, Equatable {
         case .noEntries:
             "No \(mealType.rawValue) entries yet"
         case .noBookmarks:
-            "No \(mealType.rawValue) bookmarks yet"
+            "No \(mealType.rawValue) Bookmarks yet"
         case .noRecent:
-            "No foods logged recently for \(mealType.rawValue.lowercased())"
+            "No Recent Entries for \(mealType.rawValue)"
         case .disconnected:
             "Disconnected"
         }

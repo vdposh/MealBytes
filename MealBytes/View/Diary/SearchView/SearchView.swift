@@ -161,10 +161,13 @@ struct SearchView: View {
     
     @ToolbarContentBuilder
     private var overFlowMenu: some ToolbarContent {
-        if !searchViewModel.selectedItems.isEmpty {
-            if searchViewModel.query.isEmpty {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
+        let hasSelectedBookmarks = searchViewModel.selectedBookmarksCount > 0
+        let foodsToBookmark = searchViewModel.selectedFoodsToBookmark
+
+        if hasSelectedBookmarks || !foodsToBookmark.isEmpty {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    if hasSelectedBookmarks {
                         Section {
                             bookmarksButtons
                         } header: {
@@ -176,9 +179,11 @@ struct SearchView: View {
                                     )
                             )
                         }
-                        
+                    }
+
+                    if !foodsToBookmark.isEmpty {
                         Section {
-                            recentButtons
+                            bookmarkButton(for: foodsToBookmark)
                         } header: {
                             Text(
                                 searchViewModel
@@ -188,10 +193,10 @@ struct SearchView: View {
                                     )
                             )
                         }
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .fontWeight(.medium)
                     }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .fontWeight(.medium)
                 }
             }
         }
@@ -282,51 +287,43 @@ struct SearchView: View {
     // MARK: - Bookmarks Buttons
     @ViewBuilder
     private var bookmarksButtons: some View {
-        if searchViewModel.selectedBookmarksCount != 0 {
-            Menu {
-                Picker(
-                    "Move to...",
-                    selection: searchViewModel.moveSelectedBookmarksBinding {
-                        exitEditMode()
-                    }
-                ) {
-                    ForEach(MealType.allCases, id: \.self) { meal in
-                        Text(meal.rawValue).tag(meal)
-                    }
+        Menu {
+            Picker(
+                "Move to...",
+                selection: searchViewModel.moveSelectedBookmarksBinding {
+                    exitEditMode()
                 }
-            } label: {
-                Label("Meal Type", systemImage: "fork.knife")
-            }
-            
-            Button {
-                let ids = searchViewModel.selectedItems
-                
-                exitEditMode()
-                
-                Task {
-                    await searchViewModel.removeSelectedBookmarks(ids: ids)
+            ) {
+                ForEach(MealType.allCases, id: \.self) { meal in
+                    Text(meal.rawValue).tag(meal)
                 }
-            } label: {
-                Label("Unbookmark", systemImage: "bookmark.slash")
             }
+        } label: {
+            Label("Meal Type", systemImage: "fork.knife")
+        }
+
+        Button {
+            let ids = searchViewModel.selectedItems
+
+            exitEditMode()
+
+            Task {
+                await searchViewModel.removeSelectedBookmarks(ids: ids)
+            }
+        } label: {
+            Label("Unbookmark", systemImage: "bookmark.slash")
         }
     }
-    
-    // MARK: - Recent Buttons
-    @ViewBuilder
-    private var recentButtons: some View {
-        if searchViewModel.selectedHistoryCount != 0 {
-            Button {
-                let foodsToAdd = searchViewModel.selectedHistoryFoods
-                
-                exitEditMode()
-                
-                Task {
-                    await searchViewModel.addBookmarks(for: foodsToAdd)
-                }
-            } label: {
-                Label("Bookmark", systemImage: "bookmark")
+
+    private func bookmarkButton(for foods: [Food]) -> some View {
+        Button {
+            exitEditMode()
+
+            Task {
+                await searchViewModel.addBookmarks(for: foods)
             }
+        } label: {
+            Label("Bookmark", systemImage: "bookmark")
         }
     }
     
