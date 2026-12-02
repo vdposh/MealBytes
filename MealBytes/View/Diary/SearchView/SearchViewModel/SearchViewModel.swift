@@ -1460,23 +1460,15 @@ final class SearchViewModel {
     }
     
     // MARK: - Edit Mode
-    var shouldShowSelect: Bool {
-        guard !isAddingLoading else { return false }
-        
-        if !debouncedQuery.isEmpty {
-            return !filteredResults.isEmpty
-            || !filteredBookmarks.isEmpty
-            || !filteredHistory.isEmpty
+    var isSelectButtonDisabled: Bool {
+        guard query == debouncedQuery, contentState == .results else {
+            return true
         }
         
-        switch selectedSegment {
-        case .bookmarks:
-            return !favoriteFoods.isEmpty
-        case .recent:
-            return !historyFoods.isEmpty
-        case .all:
-            return !favoriteFoods.isEmpty || !historyFoods.isEmpty
-        }
+        return !debouncedQuery.isEmpty &&
+        filteredResults.isEmpty &&
+        filteredBookmarks.isEmpty &&
+        filteredHistory.isEmpty
     }
     
     func handleEditModeChange(_ isEditing: Bool) {
