@@ -92,7 +92,7 @@ struct SearchView: View {
     
     @ToolbarContentBuilder
     private var selectButton: some ToolbarContent {
-        if !searchViewModel.isAddingLoading {
+        if searchViewModel.shouldShowSelectButton {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Select") {
                     enterEditMode()

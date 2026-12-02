@@ -46,7 +46,7 @@ final class SearchViewModel {
     var selectedMealType: MealType = .breakfast
     var selectedSegment: ListSegment = .bookmarks
     var debouncedQuery: String = ""
-    var query: String = "" {
+    private(set) var query: String = "" {
         didSet {
             handleQueryChange()
         }
@@ -77,6 +77,7 @@ final class SearchViewModel {
     private var loggedSearchResultIds: [MealType: Set<Food.ID>] = [:]
     private var currentPage = 0
     private var hasNextPage = false
+    private var selectButtonVisible = false
     
     @ObservationIgnored private var requestedPage = 0
     
@@ -103,6 +104,10 @@ final class SearchViewModel {
             get: { self.query },
             set: { newValue in
                 withAnimation {
+                    if !self.isSelectButtonDisabled {
+                        self.selectButtonVisible = self.shouldShowSelectButton
+                    }
+                    
                     self.query = newValue
                 }
             }
@@ -120,7 +125,10 @@ final class SearchViewModel {
         
         let page = page ?? requestedPage
         requestedPage = page
-        isLoading = true
+        if !isLoading {
+            selectButtonVisible = shouldShowSelectButton
+            isLoading = true
+        }
         let searchQuery = query
         
         currentSearchTask = Task {
@@ -137,14 +145,12 @@ final class SearchViewModel {
                     }
                     
                     appError = nil
-                    isLoading = false
                     
-                    if response.foods.isEmpty && page > currentPage {
+                    let isEmptyPage = response
+                        .foods.isEmpty && page > currentPage
+                    if isEmptyPage {
                         requestedPage = currentPage
                         hasNextPage = false
-                        if filteredResults.isEmpty {
-                            loadPage(direction: .previous)
-                        }
                     } else {
                         currentPage = page
                         foods = response.foods
@@ -152,6 +158,12 @@ final class SearchViewModel {
                             response.foods.lazy.map(\.id)
                         )
                         hasNextPage = response.hasNextPage(after: page)
+                    }
+                    
+                    isLoading = false
+                    
+                    if isEmptyPage && filteredResults.isEmpty {
+                        loadPage(direction: .previous)
                     }
                 }
             } catch {
@@ -190,6 +202,7 @@ final class SearchViewModel {
     }
     
     private func startSearch(for query: String) {
+        isLoading = true
         debouncedQuery = query
         currentPage = 0
         hasNextPage = false
@@ -1460,17 +1473,6 @@ final class SearchViewModel {
     }
     
     // MARK: - Edit Mode
-    var isSelectButtonDisabled: Bool {
-        guard query == debouncedQuery, contentState == .results else {
-            return true
-        }
-        
-        return !debouncedQuery.isEmpty &&
-        filteredResults.isEmpty &&
-        filteredBookmarks.isEmpty &&
-        filteredHistory.isEmpty
-    }
-    
     func handleEditModeChange(_ isEditing: Bool) {
         withAnimation {
             isEditingActive = isEditing
@@ -1510,6 +1512,21 @@ final class SearchViewModel {
     }
     
     // MARK: - UI Helper
+    var shouldShowSelectButton: Bool {
+        guard !isAddingLoading else { return false }
+        if isSelectButtonDisabled { return selectButtonVisible }
+        guard contentState == .results else { return false }
+        
+        return debouncedQuery.isEmpty ||
+        !filteredResults.isEmpty ||
+        !filteredBookmarks.isEmpty ||
+        !filteredHistory.isEmpty
+    }
+    
+    var isSelectButtonDisabled: Bool {
+        isLoading || query != debouncedQuery
+    }
+    
     var selectedFoodsToBookmark: [Food] {
         let recent = historyFoods.filter {
             selectedItems.contains($0.searchFoodId)
